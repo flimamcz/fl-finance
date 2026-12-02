@@ -6,6 +6,10 @@ import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import { API_BASE_URL } from "../Services/request";
 import { apiFetch } from "../Services/apiFetch";
+import {
+  getInvestmentAmount,
+  getTransactionTypeId,
+} from "../utils/transactionAccounting";
 import '../Styles/ExportModal.css';
 
 function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
@@ -152,10 +156,11 @@ function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
   );
   const exportSummary = exportTransactions.reduce((summary, transaction) => {
     const amount = parseAmount(transaction.value);
-    if (Number(transaction.typeId) === 1) summary.income += amount;
-    if (Number(transaction.typeId) === 2 && transaction.debtInstallment) summary.debtPayments += amount;
-    else if (Number(transaction.typeId) === 2) summary.expense += amount;
-    if (Number(transaction.typeId) === 3) summary.investment += amount;
+    const typeId = getTransactionTypeId(transaction);
+    if (typeId === 1) summary.income += amount;
+    if (typeId === 2 && transaction.debtInstallment) summary.debtPayments += amount;
+    else if (typeId === 2) summary.expense += amount;
+    if (typeId === 3) summary.investment += getInvestmentAmount(transaction);
     return summary;
   }, { income: 0, expense: 0, debtPayments: 0, investment: 0 });
   exportSummary.balance = exportSummary.income - exportSummary.expense - exportSummary.debtPayments - exportSummary.investment;

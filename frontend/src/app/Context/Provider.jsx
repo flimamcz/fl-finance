@@ -4,6 +4,10 @@ import MyContext from "./Context";
 import { API_BASE_URL } from "../Services/request";
 import { apiFetch } from "../Services/apiFetch";
 import { clearAuthSession, getStoredUser } from "../Services/authStorage";
+import {
+  getInvestmentAmount,
+  getTransactionTypeId,
+} from "../utils/transactionAccounting";
 
 function Provider({ children }) {
   const [transactions, setTransactions] = useState([]);
@@ -43,12 +47,13 @@ function Provider({ children }) {
     transactionsList.forEach((transaction) => {
       const value = parseFloat(transaction.value) || 0;
 
-      if (transaction.typeId === 1) {
+      const typeId = getTransactionTypeId(transaction);
+      if (typeId === 1) {
         recipes += value;
-      } else if (transaction.typeId === 2) {
+      } else if (typeId === 2) {
         expenses += value;
-      } else if (transaction.typeId === 3) {
-        investiments += value;
+      } else if (typeId === 3) {
+        investiments += getInvestmentAmount(transaction);
       }
     });
 

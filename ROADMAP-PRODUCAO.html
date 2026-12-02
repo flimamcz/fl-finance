@@ -388,7 +388,7 @@
           <div class="step"><span class="step-dot"></span><div class="step-body"><h3>Entenda CORS e HTTPS</h3><p>O código lê <code>FRONTEND_ORIGINS</code> e compara a origem exata. Quando <code>NODE_ENV=production</code>, não há origem local liberada por padrão. O HTTPS é terminado pelo Render; use somente a URL <code>https://…onrender.com</code> no frontend. Se conectar domínio próprio, cadastre também a nova origem exata no CORS.</p>
             <ul><li>Não use <code>*</code> como origem em produção.</li><li>Não coloque caminho (<code>/home</code>) ou barra final no valor da origem.</li><li>URLs de Preview da Vercel não são automaticamente permitidas; mantenha produção e Preview controlados.</li><li>Não é necessário habilitar cookies cross-site para a autenticação Bearer deste app.</li></ul>
           </div></div>
-          <div class="step"><span class="step-dot"></span><div class="step-body"><h3>Faça o primeiro deploy e anote a URL pública</h3><p>Após deploy bem-sucedido, teste <code>https://SUA-API.onrender.com/health</code>. Copie somente o hostname/URL HTTPS; será usado em <code>VITE_API_URL</code>.</p></div></div>
+          <div class="step"><span class="step-dot"></span><div class="step-body"><h3>Faça o primeiro deploy e anote a URL pública</h3><p>Após deploy bem-sucedido, teste <code>https://SUA-API.onrender.com/health</code>. A API será acessada pela rota same-origin <code>/api</code> configurada em <code>frontend/vercel.json</code>; não configure <code>VITE_API_URL</code> na produção.</p></div></div>
         </div>
       </section>
 
@@ -402,15 +402,10 @@
             <li>Selecione o repositório e defina Root Directory como <code>frontend</code>.</li>
             <li>Framework Preset: Vite (ou detecção automática).</li>
             <li>Build Command: <code>npm run build</code>; Output Directory: <code>dist</code>.</li>
-            <li>Cadastre <code>VITE_API_URL=https://SUA-API.onrender.com</code> no ambiente Production.</li>
+            <li>Não cadastre <code>VITE_API_URL</code> na produção: o frontend usa <code>/api</code>, encaminhado ao Render pelas rewrites da Vercel.</li>
           </ul><div class="callout warn"><code>VITE_API_URL</code> não é segredo; será público no bundle. Nunca cadastre JWT secret, senha SQL ou credenciais na Vercel.</div></div></div>
           <div class="step"><span class="step-dot"></span><div class="step-body"><h3>Configure navegação SPA (React Router)</h3><p>Este app tem caminhos como <code>/home</code> e <code>/setup</code>. Para abrir ou atualizar uma rota diretamente na Vercel, adicione <code>frontend/vercel.json</code> com fallback para o index da SPA:</p>
-            <pre class="codeblock"><code>{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
-}</code></pre>
+            <p>O arquivo <code>frontend/vercel.json</code> já encaminha <code>/api/*</code> para o backend e usa <code>/index.html</code> como fallback da SPA.</p>
           </div></div>
           <div class="step"><span class="step-dot"></span><div class="step-body"><h3>Conecte a origem ao CORS e redeploy</h3><p>Copie a URL de produção da Vercel e atualize <code>FRONTEND_ORIGINS</code> no Render, sem barra final. Salve, deixe o backend redeployar e faça novo deploy do frontend se alterou <code>VITE_API_URL</code>. Vercel e Render fornecem TLS gerenciado nos seus domínios.</p></div></div>
         </div>

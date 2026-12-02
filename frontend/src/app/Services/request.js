@@ -3,10 +3,9 @@ import axios from "axios";
 const devApiUrl = `${window.location.protocol}//${window.location.hostname}:5000`;
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV
-    ? devApiUrl
-    : "https://fl-finance.onrender.com");
+  import.meta.env.DEV
+    ? import.meta.env.VITE_API_URL || devApiUrl
+    : "/api";
 
 const api = axios.create({
   baseURL: API_BASE_URL,

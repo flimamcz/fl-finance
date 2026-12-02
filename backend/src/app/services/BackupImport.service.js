@@ -344,7 +344,7 @@ const importBackup = async (userId, backup) => {
         linkedTransaction = await Transaction.create({
           user_id: Number(userId),
           value: String(movement.amount),
-          typeId: movement.type === "contribution" ? 3 : 1,
+          typeId: 3,
           category_id: null,
           description,
           date: movement.date,

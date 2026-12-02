@@ -50,6 +50,11 @@ import MyContext from "../Context/Context";
 import { API_BASE_URL } from "../Services/request";
 import { apiFetch } from "../Services/apiFetch";
 import EditTransactionModal from "../Components/EditTransactionModal";
+import {
+  getInvestmentAmount,
+  getTransactionBalanceImpact,
+  getTransactionTypeId,
+} from "../utils/transactionAccounting";
 
 import "../Styles/Home.css";
 
@@ -270,7 +275,7 @@ function Home() {
           const dayData = weekDays[dayIndex].data;
           const value = parseFloat(t.value) || 0;
 
-          switch (t.typeId) {
+          switch (getTransactionTypeId(t)) {
             case 1:
               dayData.income += value;
               dayData.total += value;
@@ -282,9 +287,9 @@ function Home() {
               dayData.balance -= value;
               break;
             case 3:
-              dayData.investment += value;
-              dayData.total -= value;
-              dayData.balance -= value;
+              dayData.investment += getInvestmentAmount(t);
+              dayData.total += getTransactionBalanceImpact(t);
+              dayData.balance += getTransactionBalanceImpact(t);
               break;
           }
         }
@@ -331,7 +336,7 @@ function Home() {
           const weekData = weekGroups[weekIndex].data;
           const value = parseFloat(t.value) || 0;
 
-          switch (t.typeId) {
+          switch (getTransactionTypeId(t)) {
             case 1:
               weekData.income += value;
               weekData.total += value;
@@ -343,9 +348,9 @@ function Home() {
               weekData.balance -= value;
               break;
             case 3:
-              weekData.investment += value;
-              weekData.total -= value;
-              weekData.balance -= value;
+              weekData.investment += getInvestmentAmount(t);
+              weekData.total += getTransactionBalanceImpact(t);
+              weekData.balance += getTransactionBalanceImpact(t);
               break;
           }
         }
@@ -401,7 +406,7 @@ function Home() {
           const monthData = monthGroups[monthIndex].data;
           const value = parseFloat(t.value) || 0;
 
-          switch (t.typeId) {
+          switch (getTransactionTypeId(t)) {
             case 1:
               monthData.income += value;
               monthData.total += value;
@@ -413,9 +418,9 @@ function Home() {
               monthData.balance -= value;
               break;
             case 3:
-              monthData.investment += value;
-              monthData.total -= value;
-              monthData.balance -= value;
+              monthData.investment += getInvestmentAmount(t);
+              monthData.total += getTransactionBalanceImpact(t);
+              monthData.balance += getTransactionBalanceImpact(t);
               break;
           }
         }
@@ -467,7 +472,7 @@ function Home() {
         if (dayData) {
           const value = parseFloat(t.value) || 0;
 
-          switch (t.typeId) {
+          switch (getTransactionTypeId(t)) {
             case 1:
               dayData.data.income += value;
               dayData.data.total += value;
@@ -479,9 +484,9 @@ function Home() {
               dayData.data.balance -= value;
               break;
             case 3:
-              dayData.data.investment += value;
-              dayData.data.total -= value;
-              dayData.data.balance -= value;
+              dayData.data.investment += getInvestmentAmount(t);
+              dayData.data.total += getTransactionBalanceImpact(t);
+              dayData.data.balance += getTransactionBalanceImpact(t);
               break;
           }
         }
@@ -646,8 +651,11 @@ function Home() {
     // Função para calcular totais por tipo
     const calculateTotal = (data, typeId) => {
       return data
-        .filter((t) => t.typeId === typeId)
-        .reduce((acc, t) => acc + (parseFloat(t.value) || 0), 0);
+        .filter((t) => getTransactionTypeId(t) === typeId)
+        .reduce(
+          (acc, t) => acc + (typeId === 3 ? getInvestmentAmount(t) : parseFloat(t.value) || 0),
+          0,
+        );
     };
 
     // Calcular valores
@@ -660,13 +668,7 @@ function Home() {
 
     // Calcular saldos
     const calculateBalance = (data) => {
-      return data.reduce((acc, t) => {
-        const value = parseFloat(t.value) || 0;
-        if (t.typeId === 1) return acc + value;
-        if (t.typeId === 2) return acc - value;
-        if (t.typeId === 3) return acc - value;
-        return acc;
-      }, 0);
+      return data.reduce((acc, t) => acc + getTransactionBalanceImpact(t), 0);
     };
 
     const currentBalance = calculateBalance(currentMonthData);
@@ -823,9 +825,9 @@ function Home() {
   const filteredTransactions = useMemo(() => {
     return transactions.filter((t) => {
       if (activeFilter === "all") return true;
-      if (activeFilter === "income") return t.typeId === 1;
-      if (activeFilter === "expense") return t.typeId === 2;
-      if (activeFilter === "investment") return t.typeId === 3;
+      if (activeFilter === "income") return getTransactionTypeId(t) === 1;
+      if (activeFilter === "expense") return getTransactionTypeId(t) === 2;
+      if (activeFilter === "investment") return getTransactionTypeId(t) === 3;
       return true;
     });
   }, [transactions, activeFilter]);
@@ -851,15 +853,16 @@ function Home() {
     filteredTransactions.forEach((t) => {
       const value = parseFloat(t.value) || 0;
 
-      if (t.typeId === 1) {
+      const typeId = getTransactionTypeId(t);
+      if (typeId === 1) {
         incomeTotal += value;
         total += value;
-      } else if (t.typeId === 2) {
+      } else if (typeId === 2) {
         expenseTotal += value;
         total -= value;
-      } else if (t.typeId === 3) {
-        investmentTotal += value;
-        total -= value;
+      } else if (typeId === 3) {
+        investmentTotal += getInvestmentAmount(t);
+        total += getTransactionBalanceImpact(t);
       }
     });
 
@@ -1813,8 +1816,16 @@ function Home() {
                           <span className="transaction-title">{transaction.description || "Sem descrição"}</span>
                           <span className="transaction-meta-line">
                             <span className="transaction-date"><FiCalendar aria-hidden="true" />{Moment(transaction.date).format("DD/MM/YYYY")}</span>
-                            <span className="transaction-type">{transaction.typeId === 1 ? "Receita" : transaction.typeId === 2 ? "Despesa" : "Investimento"}</span>
-                            {transaction.typeId === 1 && transaction.isSalary && <span className="salary-tag">Salário</span>}
+                            <span className="transaction-type">
+                              {transaction.investmentMovement?.type === "withdrawal"
+                                ? "Resgate"
+                                : getTransactionTypeId(transaction) === 1
+                                ? "Receita"
+                                : getTransactionTypeId(transaction) === 2
+                                ? "Despesa"
+                                : "Investimento"}
+                            </span>
+                            {getTransactionTypeId(transaction) === 1 && transaction.isSalary && <span className="salary-tag">Salário</span>}
                           </span>
                         </span>
                         <span className="transaction-amount">
@@ -2446,9 +2457,11 @@ function Home() {
                 <div>
                   <h3>{transactionToView.description || "Sem descrição"}</h3>
                   <span className="transaction-type-view">
-                    {transactionToView.typeId === 1
+                    {transactionToView.investmentMovement?.type === "withdrawal"
+                      ? "Resgate"
+                      : getTransactionTypeId(transactionToView) === 1
                       ? "Receita"
-                      : transactionToView.typeId === 2
+                      : getTransactionTypeId(transactionToView) === 2
                       ? "Despesa"
                       : "Investimento"}
                   </span>

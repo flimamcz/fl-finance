@@ -110,7 +110,7 @@ function Login() {
       const sessionResponse = await apiFetch(`${API_BASE_URL}/auth/verify`, { cache: "no-store" });
       const session = await sessionResponse.json();
       if (!sessionResponse.ok || session.error) {
-        throw new Error("O navegador bloqueou o cookie de sessão. Habilite cookies de terceiros ou use domínios próprios para o app e a API.");
+        throw new Error("Não foi possível confirmar a sessão com o servidor. Tente novamente.");
       }
 
       saveAuthSession(

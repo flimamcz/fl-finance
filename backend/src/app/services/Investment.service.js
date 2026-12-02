@@ -115,11 +115,10 @@ const createMovement = async (userId, movementData) => {
       if (result) return result;
     }
 
-    const isContribution = movementData.type === "contribution";
     const ledgerTransaction = await Transaction.create(
       {
         value: movementData.amount,
-        typeId: isContribution ? 3 : 1,
+        typeId: 3,
         user_id: userId,
         description: toTransactionDescription(movementData.type, movementData.description),
         date: movementData.date,
@@ -184,12 +183,11 @@ const updateMovement = async (userId, movementId, movementData) => {
     const invalidSequence = validateMovementSequence(updatedMovements);
     if (invalidSequence) return invalidSequence;
 
-    const isContribution = movementData.type === "contribution";
     await movement.update(movementData, { transaction });
     await transactionRecord.update(
       {
         value: movementData.amount,
-        typeId: isContribution ? 3 : 1,
+        typeId: 3,
         description: toTransactionDescription(movementData.type, movementData.description),
         date: movementData.date,
         status: true,

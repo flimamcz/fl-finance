@@ -26,6 +26,10 @@ import {
 } from "recharts";
 import Header from "../Components/Header";
 import MyContext from "../Context/Context";
+import {
+  getInvestmentAmount,
+  getTransactionTypeId,
+} from "../utils/transactionAccounting";
 import "../Styles/TransactionAnalytics.css";
 
 const getMonthKey = (value) => {
@@ -120,10 +124,10 @@ const getConfirmedPeriodTotals = (transactions, monthKeys, currentMonthKey = nul
       (transactionMonth === currentMonthKey && Number(dateKey.slice(8, 10)) > currentDay)
     ) return;
 
-    const typeId = Number(transaction.typeId);
+    const typeId = getTransactionTypeId(transaction);
     if (typeId === 1) totals.income += parseAmount(transaction.value);
     if (typeId === 2) totals.expense += parseAmount(transaction.value);
-    if (typeId === 3) totals.investment += parseAmount(transaction.value);
+    if (typeId === 3) totals.investment += getInvestmentAmount(transaction);
   });
   return totals;
 };
@@ -133,10 +137,10 @@ const getTotalsForDateKeys = (transactions, dateKeys, confirmed) => {
   const totals = { income: 0, expense: 0, investment: 0 };
   transactions.forEach((transaction) => {
     if (transaction.status !== confirmed || !includedDates.has(getDateKey(transaction.date))) return;
-    const typeId = Number(transaction.typeId);
+    const typeId = getTransactionTypeId(transaction);
     if (typeId === 1) totals.income += parseAmount(transaction.value);
     if (typeId === 2) totals.expense += parseAmount(transaction.value);
-    if (typeId === 3) totals.investment += parseAmount(transaction.value);
+    if (typeId === 3) totals.investment += getInvestmentAmount(transaction);
   });
   return totals;
 };
@@ -169,10 +173,10 @@ const getDateRangeChartData = (transactions, dateKeys, groupSize) => {
     const bucketIndex = dateIndexes.get(getDateKey(transaction.date));
     if (bucketIndex === undefined) return;
     const bucket = buckets[bucketIndex];
-    const typeId = Number(transaction.typeId);
+    const typeId = getTransactionTypeId(transaction);
     const amountType = typeId === 1 ? "income" : typeId === 2 ? "expense" : typeId === 3 ? "investment" : null;
     if (!amountType) return;
-    bucket[amountType] += parseAmount(transaction.value);
+    bucket[amountType] += typeId === 3 ? getInvestmentAmount(transaction) : parseAmount(transaction.value);
     bucket.confirmedCount += 1;
   });
 
@@ -278,11 +282,11 @@ function TransactionAnalytics() {
         Number(dateKey.slice(8, 10)) > currentDay
       ) return;
       const amount = parseAmount(transaction.value);
-      const typeId = Number(transaction.typeId);
+      const typeId = getTransactionTypeId(transaction);
       const amountType = typeId === 1 ? "income" : typeId === 2 ? "expense" : typeId === 3 ? "investment" : null;
       if (amountType) {
         const target = transaction.status === true ? amountType : `pending${amountType[0].toUpperCase()}${amountType.slice(1)}`;
-        bucket[target] += amount;
+        bucket[target] += typeId === 3 ? getInvestmentAmount(transaction) : amount;
         bucket[transaction.status === true ? "confirmedCount" : "pendingCount"] += 1;
       }
     });

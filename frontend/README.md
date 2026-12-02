@@ -6,10 +6,14 @@ The API stores the signed session in an `HttpOnly`, `Secure` cookie; browser cod
 must not read or persist the session token. The frontend keeps only a short-lived
 CSRF value in `sessionStorage` and sends it on state-changing API requests.
 
-The current Vercel and Render hosts are cross-site. Production cookies therefore
-use `SameSite=None`, which requires HTTPS and may still be blocked by browser
-third-party-cookie restrictions. For reliable sessions, map the frontend and API
-to subdomains of a domain you control and update the API's `FRONTEND_ORIGINS`.
+Production requests use the same-origin `/api` path. Vercel rewrites that path to
+the Render API, and the Nginx configuration provides the equivalent proxy for
+container deployments. This keeps the session cookie first-party, avoiding
+browser restrictions on third-party cookies (including Safari on iOS).
+
+Do not set `VITE_API_URL` in the production frontend environment; production
+builds intentionally use `/api`. `VITE_API_URL` can still override the API URL
+during local development.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
