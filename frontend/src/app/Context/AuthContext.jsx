@@ -17,7 +17,12 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   const navigate = useNavigate();
-  const { setTransactions, setAmounts, getAllTransactions } = useContext(MyContext);
+  const {
+    setTransactions,
+    setAmounts,
+    getAllTransactions,
+    getAllTypes,
+  } = useContext(MyContext);
 
   const verifyToken = useCallback(async () => {
     try {
@@ -63,18 +68,18 @@ export const AuthProvider = ({ children }) => {
         saveAuthSession(verification.csrfToken, authenticatedUser, getRememberMe());
         setUser(authenticatedUser);
         setSessionExpiresAt(verification.expiresAt);
-        try {
-          await getAllTransactions();
-        } catch (transactionError) {
+        getAllTypes();
+        getAllTransactions().catch((transactionError) => {
           if (transactionError.message?.includes("Sessão expirada")) {
             clearAuthSession();
             setUser(null);
+            setSessionExpiresAt(null);
             setTransactions([]);
             setAmounts([]);
             return;
           }
           console.error("Transaction history unavailable; session retained:", transactionError.name);
-        }
+        });
       } catch (error) {
         console.error("Session initialization failed:", error.name);
         clearAuthSession();
@@ -90,7 +95,7 @@ export const AuthProvider = ({ children }) => {
     return () => {
       active = false;
     };
-  }, [getAllTransactions, setAmounts, setTransactions, verifyToken]);
+  }, [getAllTransactions, getAllTypes, setAmounts, setTransactions, verifyToken]);
 
   useEffect(() => {
     if (!user || !sessionExpiresAt) return undefined;

@@ -62,6 +62,7 @@ function Home() {
     typesTransactions,
     amounts,
     initialized,
+    error: transactionError,
     getAllTransactions,
     recalculateAmounts,
   } = useContext(MyContext);
@@ -72,6 +73,7 @@ function Home() {
 
   // Estados
   const [loading, setLoading] = useState(false);
+  const [showInitialDashboardSkeleton, setShowInitialDashboardSkeleton] = useState(true);
   const [activeFilter, setActiveFilter] = useState("all");
   const [modalActive, setModalActive] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -106,6 +108,19 @@ function Home() {
 
   // Estado para mostrar/ocultar valores
   const [showValues, setShowValues] = useState(true);
+
+  useEffect(() => {
+    if (initialized) {
+      setShowInitialDashboardSkeleton(false);
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(
+      () => setShowInitialDashboardSkeleton(false),
+      1200
+    );
+    return () => window.clearTimeout(timeout);
+  }, [initialized]);
 
   const [transactionData, setTransactionData] = useState({
     value: "",
@@ -1143,7 +1158,7 @@ function Home() {
       <Header />
 
       <div className="dashboard-content">
-        {!initialized ? (
+        {!initialized && showInitialDashboardSkeleton ? (
           <section aria-busy="true" aria-label="Carregando dashboard" className="dashboard-skeleton">
             <div className="skeleton-welcome">
               <div className="skeleton-block skeleton-title" />
@@ -1184,6 +1199,24 @@ function Home() {
           </section>
         ) : (
         <>
+        {!initialized && (
+          <div className="dashboard-data-loading" role="status" aria-live="polite">
+            Conectando ao servidor. Seus dados financeiros aparecerão assim que carregarem.
+          </div>
+        )}
+        {transactionError && (
+          <div className="dashboard-data-loading" role="alert">
+            Não foi possível carregar seu histórico financeiro.{" "}
+            <button
+              type="button"
+              onClick={() => getAllTransactions().catch((retryError) => {
+                console.error("Transaction retry failed:", retryError.name);
+              })}
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
         {/* Banner Welcome */}
         <div className="welcome-banner">
           <div className="welcome-text">
@@ -1192,14 +1225,14 @@ function Home() {
             <div className="quick-stats">
               <span className="stat-item">
                 <FiTrendingUp />{" "}
-                {transactions.filter((t) => t.typeId === 1).length} receitas
+                {initialized ? transactions.filter((t) => t.typeId === 1).length : "—"} receitas
               </span>
               <span className="stat-item">
                 <FiTrendingDown />{" "}
-                {transactions.filter((t) => t.typeId === 2).length} despesas
+                {initialized ? transactions.filter((t) => t.typeId === 2).length : "—"} despesas
               </span>
               <span className="stat-item">
-                <FiTarget /> {transactions.filter((t) => t.typeId === 3).length}{" "}
+                <FiTarget /> {initialized ? transactions.filter((t) => t.typeId === 3).length : "—"}{" "}
                 investimentos
               </span>
             </div>
@@ -1230,7 +1263,7 @@ function Home() {
               </div>
             </div>
             <div className="card-value">
-              {showValues ? formatCurrency(parsedAmounts.balance) : "••••••"}
+              {!initialized ? "—" : showValues ? formatCurrency(parsedAmounts.balance) : "••••••"}
             </div>
             <div className="card-trend">
               <div className="trend-with-tooltip">
@@ -1271,7 +1304,7 @@ function Home() {
               </div>
             </div>
             <div className="card-value">
-              {showValues ? formatCurrency(parsedAmounts.income) : "••••••"}
+              {!initialized ? "—" : showValues ? formatCurrency(parsedAmounts.income) : "••••••"}
             </div>
             <div className="card-trend">
               <div className="trend-with-tooltip">
@@ -1315,7 +1348,7 @@ function Home() {
               </div>
             </div>
             <div className="card-value">
-              {showValues ? formatCurrency(parsedAmounts.expense) : "••••••"}
+              {!initialized ? "—" : showValues ? formatCurrency(parsedAmounts.expense) : "••••••"}
             </div>
             <div className="card-trend">
               <div className="trend-with-tooltip expense-tooltip">
@@ -1360,7 +1393,7 @@ function Home() {
               </div>
             </div>
             <div className="card-value">
-              {showValues ? formatCurrency(parsedAmounts.investment) : "••••••"}
+              {!initialized ? "—" : showValues ? formatCurrency(parsedAmounts.investment) : "••••••"}
             </div>
             <div className="card-trend">
               <div className="trend-with-tooltip">
@@ -1569,7 +1602,7 @@ function Home() {
               ) : (
                 <div className="no-chart-data">
                   <FiBarChart2 size={48} />
-                  <p>Nenhum dado disponível para o período selecionado</p>
+                  <p>{initialized ? "Nenhum dado disponível para o período selecionado" : "Carregando dados financeiros..."}</p>
                 </div>
               )}
             </div>
@@ -1653,7 +1686,7 @@ function Home() {
             <div>
               <h2>Transações Recentes</h2>
               <span className="section-subtitle">
-                {filteredTransactions.length} transações encontradas
+                {initialized ? filteredTransactions.length : "—"} transações encontradas
               </span>
             </div>
             <div className="section-actions">
@@ -1665,7 +1698,7 @@ function Home() {
                   onClick={() => setActiveFilter("all")}
                   type="button"
                 >
-                  Todas ({transactions.length})
+                  Todas ({initialized ? transactions.length : "—"})
                 </button>
                 <button
                   className={`filter-btn ${
@@ -1683,7 +1716,7 @@ function Home() {
                   onClick={() => setActiveFilter("expense")}
                   type="button"
                 >
-                  Despesas ({transactions.filter((t) => t.typeId === 2).length})
+                  Despesas ({initialized ? transactions.filter((t) => t.typeId === 2).length : "—"})
                 </button>
                 <button
                   className={`filter-btn ${
@@ -1693,7 +1726,7 @@ function Home() {
                   type="button"
                 >
                   Investimentos (
-                  {transactions.filter((t) => t.typeId === 3).length})
+                  {initialized ? transactions.filter((t) => t.typeId === 3).length : "—"})
                 </button>
               </div>
 
@@ -1741,15 +1774,29 @@ function Home() {
               {filteredTransactions.length === 0 ? (
                 <div className="empty-state">
                   <FiDollarSign size={48} />
-                  <h3>Nenhuma transação encontrada</h3>
-                  <p>Comece adicionando sua primeira transação</p>
-                  <button
-                    className="btn-primary"
-                    onClick={() => setModalActive(true)}
-                    type="button"
-                  >
-                    <FiPlus /> Criar Transação
-                  </button>
+                  {transactionError ? (
+                    <>
+                      <h3>Histórico indisponível</h3>
+                      <p>Tente carregar suas transações novamente.</p>
+                    </>
+                  ) : initialized ? (
+                    <>
+                      <h3>Nenhuma transação encontrada</h3>
+                      <p>Comece adicionando sua primeira transação</p>
+                      <button
+                        className="btn-primary"
+                        onClick={() => setModalActive(true)}
+                        type="button"
+                      >
+                        <FiPlus /> Criar Transação
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <h3>Carregando transações</h3>
+                      <p>Seu histórico será exibido assim que a conexão estiver pronta.</p>
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="transactions-list">

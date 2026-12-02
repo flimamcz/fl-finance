@@ -310,33 +310,13 @@ function Provider({ children }) {
     [API_BASE_URL, getAllTransactions]
   );
 
-  // ✅ 7. EFEITO INICIAL - CARREGAR DADOS
-  useEffect(() => {
-    const init = async () => {
-      try {
-        const user = getStoredUser();
-
-        if (user) {
-          await Promise.all([getAllTypes(), getAllTransactions()]);
-        } else {
-          setTypesTransactions([]);
-          setTransactions([]);
-          setAmounts(calculateAmounts([]));
-        }
-      } catch (error) {
-        console.error("Financial data initialization failed:", error.name);
-      }
-    };
-
-    init();
-  }, [getAllTransactions, getAllTypes, calculateAmounts]);
-
   // ✅ 8. VALOR DO CONTEXT
   const contextValue = useMemo(
     () => ({
       transactions,
       setTransactions,
       getAllTransactions,
+      getAllTypes,
       createTransaction,
       importTransactions,
       deleteTransaction,
@@ -354,6 +334,7 @@ function Provider({ children }) {
     [
       transactions,
       getAllTransactions,
+      getAllTypes,
       createTransaction,
       importTransactions,
       deleteTransaction,
