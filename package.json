@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "cd frontend && npm run dev",
     "dev:backend": "cd backend && npm run dev",
+    "test:backend": "npm --prefix backend test",
+    "build:frontend": "npm --prefix frontend run build",
     "db:migrate": "cd backend && npm run db:migrate",
     "compose:up": "docker compose up -d --build",
     "compose:down": "docker compose down"
