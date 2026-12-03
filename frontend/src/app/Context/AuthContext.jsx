@@ -5,7 +5,6 @@ import { API_BASE_URL } from "../Services/request";
 import {
   clearAuthSession,
   getRememberMe,
-  getStoredUser,
   saveAuthSession,
   saveCsrfToken,
 } from "../Services/authStorage";
@@ -13,20 +12,8 @@ import MyContext from "../Context/Context";
 
 const AuthContext = createContext({});
 
-const getCachedUser = () => {
-  try {
-    const storedUser = getStoredUser();
-    const parsedUser = storedUser ? JSON.parse(storedUser) : null;
-    return parsedUser?.authenticated
-      ? { authenticated: true, isAdmin: Boolean(parsedUser.isAdmin) }
-      : null;
-  } catch {
-    return null;
-  }
-};
-
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(getCachedUser);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   const navigate = useNavigate();
@@ -83,8 +70,7 @@ export const AuthProvider = ({ children }) => {
         saveAuthSession(verification.csrfToken, authenticatedUser, getRememberMe());
         setUser(authenticatedUser);
         setSessionExpiresAt(verification.expiresAt);
-        getAllTypes();
-        getAllTransactions().catch((transactionError) => {
+        const transactionLoad = getAllTransactions().catch((transactionError) => {
           if (transactionError.message?.includes("Sessão expirada")) {
             clearAuthSession();
             setUser(null);
@@ -95,6 +81,7 @@ export const AuthProvider = ({ children }) => {
           }
           console.error("Transaction history unavailable; session retained:", transactionError.name);
         });
+        await Promise.all([getAllTypes(), transactionLoad]);
       } catch (error) {
         console.error("Session initialization failed:", error.name);
         clearAuthSession();

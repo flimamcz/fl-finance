@@ -7,7 +7,7 @@ const ProtectedRoute = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
   const location = useLocation();
 
-  if (loading && !isAuthenticated) {
+  if (loading) {
     return (
       <div aria-busy="true" aria-label="Carregando sua conta" className="loading-screen" role="status">
         <span className="auth-loading-spinner" aria-hidden="true" />
