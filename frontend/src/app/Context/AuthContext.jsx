@@ -5,6 +5,7 @@ import { API_BASE_URL } from "../Services/request";
 import {
   clearAuthSession,
   getRememberMe,
+  getStoredUser,
   saveAuthSession,
   saveCsrfToken,
 } from "../Services/authStorage";
@@ -12,8 +13,20 @@ import MyContext from "../Context/Context";
 
 const AuthContext = createContext({});
 
+const getCachedUser = () => {
+  try {
+    const storedUser = getStoredUser();
+    const parsedUser = storedUser ? JSON.parse(storedUser) : null;
+    return parsedUser?.authenticated
+      ? { authenticated: true, isAdmin: Boolean(parsedUser.isAdmin) }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(getCachedUser);
   const [loading, setLoading] = useState(true);
   const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   const navigate = useNavigate();
@@ -55,6 +68,8 @@ export const AuthProvider = ({ children }) => {
         if (!verification.valid) {
           if (!verification.unavailable) {
             clearAuthSession();
+            setUser(null);
+            setSessionExpiresAt(null);
             setTransactions([]);
             setAmounts([]);
           }

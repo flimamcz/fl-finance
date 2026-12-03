@@ -28,10 +28,13 @@ export const clearAuthSession = () => {
   });
 };
 
-export const saveAuthSession = (csrfToken, _user, rememberMe) => {
+export const saveAuthSession = (csrfToken, user, rememberMe) => {
   clearAuthSession();
   const storage = rememberMe ? localStorage : sessionStorage;
-  storage.setItem("user", JSON.stringify({ authenticated: true }));
+  storage.setItem("user", JSON.stringify({
+    authenticated: true,
+    isAdmin: Boolean(user?.isAdmin),
+  }));
   saveCsrfToken(csrfToken);
   localStorage.setItem("rememberMe", String(rememberMe));
 };

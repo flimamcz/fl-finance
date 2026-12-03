@@ -33,7 +33,7 @@ const formatDate = (date) => {
 };
 
 function Admin() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [users, setUsers] = useState([]);
   const [summary, setSummary] = useState({ total: 0, active: 0, blocked: 0, archived: 0, admins: 0 });
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
@@ -87,7 +87,9 @@ function Admin() {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
-  if (!user?.isAdmin) return <Navigate to="/home" replace />;
+  if (!user?.isAdmin) {
+    return authLoading ? null : <Navigate to="/home" replace />;
+  }
 
   const updateBlockStatus = async (targetUser) => {
     const blocked = !targetUser.isBlocked;
