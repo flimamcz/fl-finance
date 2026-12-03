@@ -2,6 +2,32 @@
 const { Op } = require("sequelize");
 const { Transaction, Category, Debt, DebtInstallment, InvestmentMovement } = require("../../models");
 const debtService = require("./Debt.service");
+const MAX_TRANSACTION_PAGE_SIZE = 200;
+
+const encodeTransactionCursor = (transaction) => Buffer.from(JSON.stringify({
+  date: transaction.date,
+  id: transaction.id,
+})).toString("base64url");
+
+const decodeTransactionCursor = (cursor) => {
+  if (typeof cursor !== "string" || cursor.length > 256 || !/^[A-Za-z0-9_-]+$/.test(cursor)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    if (
+      typeof parsed.date !== "string"
+      || !/^\d{4}-\d{2}-\d{2}$/.test(parsed.date)
+      || !Number.isSafeInteger(parsed.id)
+      || parsed.id < 1
+    ) return null;
+
+    return { date: parsed.date, id: parsed.id };
+  } catch {
+    return null;
+  }
+};
 
 const normalizeDebtText = (value) => String(value ?? "")
   .normalize("NFD")
@@ -51,11 +77,25 @@ const findMatchingDebtInstallment = (transaction, debts) => {
   return matches.length === 1 ? matches[0] : null;
 };
 
-const searchTransactions = async (userId = null) => {
+const searchTransactions = async (userId = null, pagination = null) => {
   const whereClause = {};
   
   if (userId) {
     whereClause.user_id = Number(userId);
+  }
+
+  if (pagination?.cursor) {
+    whereClause[Op.and] = [{
+      [Op.or]: [
+        { date: { [Op.lt]: pagination.cursor.date } },
+        {
+          [Op.and]: [
+            { date: pagination.cursor.date },
+            { id: { [Op.lt]: pagination.cursor.id } },
+          ],
+        },
+      ],
+    }];
   }
   
   try {
@@ -64,9 +104,10 @@ const searchTransactions = async (userId = null) => {
     // even when the user has not opened the debts page.
     await debtService.settleDueInstallments(userId);
 
-    const transactions = await Transaction.findAll({
+    let transactions = await Transaction.findAll({
       where: whereClause,
-      order: [['date', 'DESC']],
+      order: [["date", "DESC"], ["id", "DESC"]],
+      ...(pagination ? { limit: pagination.limit + 1 } : {}),
       include: [
         {
           model: Category,
@@ -75,6 +116,8 @@ const searchTransactions = async (userId = null) => {
         }
       ]
     });
+    const hasMore = Boolean(pagination && transactions.length > pagination.limit);
+    if (hasMore) transactions = transactions.slice(0, pagination.limit);
 
     const linkedInstallments = transactions.length > 0
       ? await DebtInstallment.findAll({
@@ -121,7 +164,21 @@ const searchTransactions = async (userId = null) => {
       };
     });
 
-    return { error: null, message: transactionsWithDebtInstallments };
+    return {
+      error: null,
+      message: transactionsWithDebtInstallments,
+      ...(pagination
+        ? {
+          pagination: {
+            limit: pagination.limit,
+            hasMore,
+            nextCursor: hasMore
+              ? encodeTransactionCursor(transactions[transactions.length - 1])
+              : null,
+          },
+        }
+        : {}),
+    };
     
   } catch (error) {
     console.error("Transaction query failed:", error.name);
@@ -460,6 +517,8 @@ const getAllCategories = async () => {
 
 module.exports = {
   searchTransactions,
+  MAX_TRANSACTION_PAGE_SIZE,
+  decodeTransactionCursor,
   createTransaction,
   createTransactionsBatch,
   deleteTransaction,

@@ -2,8 +2,10 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { Op } = require("sequelize");
 const { Debt, DebtInstallment, InvestmentMovement, Transaction } = require("../../models");
 const transactionService = require("./Transaction.service");
+const debtService = require("./Debt.service");
 
 test("import links confirmed matching debt payments and skips already represented installments", async () => {
   const originals = {
@@ -216,4 +218,62 @@ test("transaction updates use the authenticated owner and ignore client-supplied
     DebtInstallment.findOne = originals.findInstallment;
     InvestmentMovement.findOne = originals.findMovement;
   }
+});
+
+test("transaction search paginates by date and id and returns a stable next cursor", async () => {
+  const originals = {
+    findTransactions: Transaction.findAll,
+    findInstallments: DebtInstallment.findAll,
+    findMovements: InvestmentMovement.findAll,
+    settleDueInstallments: debtService.settleDueInstallments,
+  };
+  let queryOptions;
+  const rows = [
+    { id: 10, date: "2026-12-04" },
+    { id: 9, date: "2026-12-04" },
+    { id: 8, date: "2026-12-03" },
+  ].map((row) => ({ ...row, toJSON: () => ({ ...row }) }));
+
+  Transaction.findAll = async (options) => {
+    queryOptions = options;
+    return rows;
+  };
+  DebtInstallment.findAll = async () => [];
+  InvestmentMovement.findAll = async () => [];
+  debtService.settleDueInstallments = async () => {};
+
+  try {
+    const result = await transactionService.searchTransactions(7, {
+      limit: 2,
+      cursor: { date: "2026-12-05", id: 12 },
+    });
+
+    assert.equal(result.error, null);
+    assert.deepEqual(result.message.map(({ id }) => id), [10, 9]);
+    assert.deepEqual(result.pagination, {
+      limit: 2,
+      hasMore: true,
+      nextCursor: Buffer.from(JSON.stringify({ date: "2026-12-04", id: 9 })).toString("base64url"),
+    });
+    assert.equal(queryOptions.limit, 3);
+    assert.deepEqual(queryOptions.order, [["date", "DESC"], ["id", "DESC"]]);
+    assert.equal(queryOptions.where.user_id, 7);
+    assert.equal(queryOptions.where[Op.and][0][Op.or][0].date[Op.lt], "2026-12-05");
+    assert.equal(queryOptions.where[Op.and][0][Op.or][1][Op.and][1].id[Op.lt], 12);
+  } finally {
+    Transaction.findAll = originals.findTransactions;
+    DebtInstallment.findAll = originals.findInstallments;
+    InvestmentMovement.findAll = originals.findMovements;
+    debtService.settleDueInstallments = originals.settleDueInstallments;
+  }
+});
+
+test("transaction cursor validation rejects malformed values", () => {
+  assert.equal(transactionService.decodeTransactionCursor("invalid-cursor"), null);
+  assert.equal(
+    transactionService.decodeTransactionCursor(
+      Buffer.from(JSON.stringify({ date: "2026-12-03", id: -1 })).toString("base64url"),
+    ),
+    null,
+  );
 });

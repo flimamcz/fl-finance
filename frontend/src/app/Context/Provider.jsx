@@ -9,6 +9,8 @@ import {
   getTransactionTypeId,
 } from "../utils/transactionAccounting";
 
+const TRANSACTION_PAGE_SIZE = 200;
+
 function Provider({ children }) {
   const [transactions, setTransactions] = useState([]);
   const [typesTransactions, setTypesTransactions] = useState([]);
@@ -91,39 +93,58 @@ function Provider({ children }) {
         throw new Error("Token não encontrado. Faça login novamente.");
       }
 
-      const response = await apiFetch(`${API_BASE_URL}/transactions`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
+      const transactionsData = [];
+      const seenCursors = new Set();
+      let cursor = null;
 
-      if (response.status === 401) {
-        clearAuthSession();
-        throw new Error("Sessão expirada. Faça login novamente.");
-      }
+      do {
+        const query = new URLSearchParams({ limit: String(TRANSACTION_PAGE_SIZE) });
+        if (cursor) query.set("cursor", cursor);
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Erro ${response.status}: ${errorText}`);
-      }
+        const response = await apiFetch(`${API_BASE_URL}/transactions?${query}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        });
 
-      const data = await response.json();
+        if (response.status === 401) {
+          clearAuthSession();
+          throw new Error("Sessão expirada. Faça login novamente.");
+        }
 
-      let transactionsData = [];
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`Erro ${response.status}: ${errorText}`);
+        }
 
-      if (data.error === false && data.data) {
-        // Formato: { error: false, data: [...], count: X }
-        transactionsData = data.data || [];
-      } else if (data.error === false && data.message) {
-        // Formato: { error: false, message: [...] }
-        transactionsData = data.message || [];
-      } else if (Array.isArray(data)) {
-        // Formato: [...]
-        transactionsData = data;
-      } else {
-        throw new Error("Formato de resposta inválido do servidor");
-      }
+        const data = await response.json();
+        let pageTransactions = null;
+
+        if (data.error === false && Array.isArray(data.data)) {
+          pageTransactions = data.data;
+        } else if (data.error === false && Array.isArray(data.message)) {
+          pageTransactions = data.message;
+        } else if (Array.isArray(data)) {
+          pageTransactions = data;
+        } else {
+          throw new Error("Formato de resposta inválido do servidor");
+        }
+
+        transactionsData.push(...pageTransactions);
+        const pagination = data.pagination;
+        if (!pagination?.hasMore) break;
+
+        if (
+          typeof pagination.nextCursor !== "string"
+          || seenCursors.has(pagination.nextCursor)
+        ) {
+          throw new Error("Paginação de transações inválida do servidor");
+        }
+
+        cursor = pagination.nextCursor;
+        seenCursors.add(cursor);
+      } while (true);
 
       // Ordenar por data (mais recente primeiro)
       const sortedTransactions = [...transactionsData].sort((a, b) => {

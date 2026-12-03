@@ -14,9 +14,34 @@ const searchTrasctions = async (req, res) => {
     }
     
     const userId = req.user.id;
-    
-    // Passar userId para o service
-    const { error, message } = await transactionService.searchTransactions(userId);
+    const paginationRequested = req.query.limit !== undefined || req.query.cursor !== undefined;
+    let pagination = null;
+
+    if (paginationRequested) {
+      const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
+      if (
+        !Number.isInteger(limit)
+        || limit < 1
+        || limit > transactionService.MAX_TRANSACTION_PAGE_SIZE
+      ) {
+        return res.status(400).json({
+          error: true,
+          message: `O limite deve ser um número entre 1 e ${transactionService.MAX_TRANSACTION_PAGE_SIZE}.`,
+        });
+      }
+
+      let cursor = null;
+      if (req.query.cursor !== undefined) {
+        cursor = transactionService.decodeTransactionCursor(req.query.cursor);
+        if (!cursor) {
+          return res.status(400).json({ error: true, message: "Cursor de transações inválido." });
+        }
+      }
+      pagination = { limit, cursor };
+    }
+
+    const { error, message, pagination: pageInfo } =
+      await transactionService.searchTransactions(userId, pagination);
     
     if (error) {
       return res.status(404).json({ 
@@ -38,7 +63,8 @@ const searchTrasctions = async (req, res) => {
     return res.status(200).json({
       error: false,
       data: formattedData,
-      count: formattedData.length
+      count: formattedData.length,
+      ...(pageInfo ? { pagination: pageInfo } : {}),
     });
     
   } catch (error) {
