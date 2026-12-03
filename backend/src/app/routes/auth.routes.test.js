@@ -13,4 +13,5 @@ test("first-admin setup is not available as a public authentication route", () =
   assert.equal(paths.includes("/setup-status"), false);
   assert.equal(paths.includes("/first-admin"), true);
   assert.equal(paths.includes("/login"), true);
+  assert.equal(paths.includes("/google"), true);
 });

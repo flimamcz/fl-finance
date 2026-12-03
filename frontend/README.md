@@ -15,6 +15,18 @@ Do not set `VITE_API_URL` in the production frontend environment; production
 builds intentionally use `/api`. `VITE_API_URL` can still override the API URL
 during local development.
 
+## Google sign-in
+
+Set `VITE_GOOGLE_CLIENT_ID` in the frontend environment and `GOOGLE_CLIENT_ID`
+to the same OAuth web client ID in the backend environment. The frontend value
+is public and is used by Google's sign-in button; the backend independently
+verifies each ID token against its configured audience. No Google client secret
+or redirect URI is used by this flow.
+
+For local development, set `VITE_GOOGLE_CLIENT_ID` in `frontend/.env.local` and
+`GOOGLE_CLIENT_ID` in the repository-root `.env`. For Vercel and the API host,
+configure the same ID in their respective environment-variable settings.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

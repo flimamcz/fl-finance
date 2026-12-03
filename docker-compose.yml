@@ -5,6 +5,8 @@ services:
     restart: always
     ports:
       - 3000:3000
+    environment:
+      VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
     platform: linux/x86_64
     working_dir: /app-frontend
     volumes:
@@ -25,6 +27,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV}
       JWT_SECRET: ${JWT_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       HOST: 0.0.0.0
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}

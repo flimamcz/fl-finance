@@ -1,6 +1,8 @@
 // src/app/services/Auth.service.js
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
+const { OAuth2Client } = require("google-auth-library");
 const { User, SystemSetting } = require("../../models");
 const UserService = require("./User.service");
 const SESSION_LIFETIME = "8h";
@@ -28,6 +30,112 @@ const makeToken = (user) =>
 const publicUser = () => ({ authenticated: true });
 
 class AuthService {
+  async loginWithGoogle(idToken) {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return {
+        error: true,
+        status: 503,
+        message: "O login com Google não está configurado no servidor.",
+      };
+    }
+
+    let payload;
+    try {
+      const ticket = await new OAuth2Client(clientId).verifyIdToken({
+        idToken,
+        audience: clientId,
+      });
+      payload = ticket.getPayload();
+    } catch (error) {
+      console.warn("Google credential verification failed:", error.name);
+      return { error: true, status: 401, message: "Não foi possível validar sua conta Google." };
+    }
+
+    if (!payload?.email || payload.email_verified !== true) {
+      return {
+        error: true,
+        status: 401,
+        message: "Sua conta Google precisa ter um email verificado.",
+      };
+    }
+
+    const email = payload.email.trim().toLowerCase();
+    let user = await User.findOne({ where: { email }, paranoid: false });
+    if (user?.deletedAt) {
+      return { error: true, status: 403, message: "Esta conta não está disponível." };
+    }
+
+    if (!user) {
+      const setting = await SystemSetting.findByPk(1);
+      if (!setting?.adminSetupComplete) {
+        return {
+          error: true,
+          status: 403,
+          message: "Conclua a configuração inicial antes de criar uma conta.",
+        };
+      }
+
+      const usernameBase = email.split("@")[0]
+        .replace(/[^a-z0-9._-]/g, "")
+        .slice(0, 20) || "google-user";
+      let username;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const suffix = crypto.randomBytes(3).toString("hex");
+        const candidate = `${usernameBase}.${suffix}`;
+        const existingUsername = await User.findOne({
+          where: { username: candidate },
+          attributes: ["id"],
+        });
+        if (!existingUsername) {
+          username = candidate;
+          break;
+        }
+      }
+
+      if (!username) {
+        return { error: true, status: 500, message: "Não foi possível criar sua conta." };
+      }
+
+      const created = await UserService.createUser({
+        fullname: payload.name || username,
+        username,
+        email,
+        password: crypto.randomBytes(48).toString("base64url"),
+      });
+
+      if (created.error) {
+        user = await User.findOne({ where: { email }, paranoid: false });
+        if (!user || user.deletedAt) {
+          return {
+            error: true,
+            status: created.error.startsWith("INVALID_") ? 400 : 500,
+            message: "Não foi possível criar sua conta com o Google.",
+          };
+        }
+      } else {
+        user = created.message;
+      }
+    }
+
+    if (user.isBlocked) {
+      return {
+        error: true,
+        blocked: true,
+        status: 403,
+        message: "Esta conta está bloqueada. Entre em contato com o suporte.",
+      };
+    }
+
+    return {
+      error: false,
+      message: {
+        user: publicUser(user),
+        token: makeToken(user),
+      },
+    };
+  }
+
   async login(identifier, password) {
     try {
       const { error: userError, message: user } =

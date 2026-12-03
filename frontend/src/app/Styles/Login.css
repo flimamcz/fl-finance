@@ -877,8 +877,8 @@ input:focus-visible {
   }
 }
 
-/* TOAST DE SUCESSO */
-.success-toast {
+/* TOAST DE CARREGAMENTO */
+.loading-toast {
   position: fixed;
   bottom: 30px;
   left: 50%;
@@ -902,16 +902,14 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: linear-gradient(135deg, var(--success), #4ade80);
-  color: white;
+  background: var(--bg-card);
+  color: var(--text-primary);
   padding: 16px 24px;
   border-radius: var(--radius-lg);
-  box-shadow: 
-    0 10px 25px rgba(34, 197, 94, 0.3),
-    0 4px 10px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow);
   font-weight: 500;
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--border-color);
 }
 
 /* ===== RESPONSIVIDADE ===== */

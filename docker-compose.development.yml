@@ -11,6 +11,7 @@ services:
       - /app-frontend/node_modules
     environment:
       VITE_API_URL: http://localhost:5000
+      VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
 
   backend:
     build:
@@ -33,6 +34,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-flp-finance}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       FRONTEND_ORIGINS: http://localhost:3000
       TRUST_PROXY: "0"
       DB_SSL: "false"

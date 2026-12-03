@@ -83,6 +83,39 @@ const login = async (req, res) => {
   }
 };
 
+const googleLogin = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { credential, rememberMe } = req.body || {};
+  if (typeof credential !== "string" || !credential.trim() || credential.length > 8192) {
+    return res.status(400).json({ error: true, message: "Credencial Google inválida." });
+  }
+
+  try {
+    const result = await authService.loginWithGoogle(credential);
+    if (result.error) {
+      return res.status(result.status || 401).json({
+        error: true,
+        message: result.message,
+      });
+    }
+
+    const csrfToken = setAuthCookies(res, result.message.token, rememberMe === true);
+    const expiresAt = jwt.decode(result.message.token).exp * 1000;
+    return res.status(200).json({
+      error: false,
+      user: result.message.user,
+      csrfToken,
+      expiresAt,
+    });
+  } catch (error) {
+    console.error("Google login failed:", error.name);
+    return res.status(500).json({
+      error: true,
+      message: "Não foi possível entrar com o Google.",
+    });
+  }
+};
+
 const verify = async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
@@ -167,6 +200,7 @@ const register = async (req, res) => {
 
 module.exports = {
   login,
+  googleLogin,
   logout,
   verify,
   register,

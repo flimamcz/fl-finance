@@ -44,6 +44,11 @@ const limitLogin = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   keyGenerator: getClientIp,
 });
+const limitGoogleLogin = createRateLimiter({
+  limit: 10,
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: getClientIp,
+});
 const limitRegister = createRateLimiter({
   limit: 10,
   windowMs: 15 * 60 * 1000,
@@ -67,6 +72,7 @@ const limitFirstAdmin = createRateLimiter({
 module.exports = {
   createRateLimiter,
   limitLogin,
+  limitGoogleLogin,
   limitRegister,
   limitRecoveryByEmail,
   limitRecoveryByIp,
