@@ -67,13 +67,12 @@ buckets are pruned opportunistically. A database/storage error fails closed
 with HTTP 503; apply the shared-rate-limit migration before starting the API.
 Login failures use the same response for unknown, invalid, and blocked accounts.
 
-## Spreadsheet import and export
+## Spreadsheet export
 
-The frontend previously depended on SheetJS `xlsx` 0.18.5. Its only application
-use was creating XLSX exports; no uploaded workbook was passed to its parser.
-That dependency has been removed and the export now uses ExcelJS 4.4.0 from the
-official npm registry (`https://registry.npmjs.org/exceljs`). The application
-still does not parse user-supplied spreadsheet files.
+The frontend uses SheetJS `xlsx` 0.18.5 in `ExportModal.jsx` to generate XLSX
+exports. It is declared in the frontend package manifest and lockfile and must
+remain installed unless the export implementation is migrated and verified.
+The application does not parse user-uploaded workbook files.
 
 ## Existing environments
 
