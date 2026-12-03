@@ -1,9 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { FiDownload, FiFileText, FiFile, FiGrid, FiX } from 'react-icons/fi';
-import { jsPDF } from "jspdf";
-import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
-import { saveAs } from 'file-saver';
 import { API_BASE_URL } from "../Services/request";
 import { apiFetch } from "../Services/apiFetch";
 import {
@@ -11,6 +7,13 @@ import {
   getTransactionTypeId,
 } from "../utils/transactionAccounting";
 import '../Styles/ExportModal.css';
+
+const loadSaveAs = async () => {
+  const fileSaver = await import("file-saver");
+  const saveAs = fileSaver.saveAs || fileSaver.default?.saveAs || fileSaver.default;
+  if (typeof saveAs !== "function") throw new Error("File download is unavailable.");
+  return saveAs;
+};
 
 function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
   const [exportFormat, setExportFormat] = useState('pdf');
@@ -219,6 +222,15 @@ function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
     setIsExporting(true);
     
     try {
+      const [{ jsPDF }, autoTableModule] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
+      const autoTableDefault = autoTableModule.default;
+      const autoTable = typeof autoTableDefault === "function"
+        ? autoTableDefault
+        : autoTableDefault?.default;
+      if (typeof autoTable !== "function") throw new Error("PDF table generation is unavailable.");
       const doc = new jsPDF({ orientation: 'landscape' });
 
       // Cabeçalho
@@ -374,10 +386,14 @@ function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
   };
 
   // Gerar Excel - CORRIGIDO
-  const generateExcel = () => {
+  const generateExcel = async () => {
     setIsExporting(true);
     
     try {
+      const [XLSX, saveAs] = await Promise.all([
+        import("xlsx"),
+        loadSaveAs(),
+      ]);
       const wb = XLSX.utils.book_new();
       const addSheet = (name, rows, headers) => {
         const sheet = XLSX.utils.json_to_sheet(rows, { header: headers });
@@ -498,10 +514,11 @@ function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
   };
 
   // Gerar CSV
-  const generateCSV = () => {
+  const generateCSV = async () => {
     setIsExporting(true);
     
     try {
+      const saveAs = await loadSaveAs();
       const csvString = getCSVRows().map((row) => row.map(toCSVCell).join(",")).join("\r\n");
       const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
       saveAs(blob, `backup-finflow-completo-${Date.now()}.csv`);
@@ -515,10 +532,11 @@ function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
   };
 
   // Gerar JSON
-  const generateJSON = () => {
+  const generateJSON = async () => {
     setIsExporting(true);
     
     try {
+      const saveAs = await loadSaveAs();
       const exportData = {
         metadata: {
           exportDate: new Date().toISOString(),
@@ -559,23 +577,23 @@ function ExportModal({ isOpen, onClose, transactions, filters = {} }) {
   };
 
   // Handler do botão exportar
-  const handleExport = () => {
+  const handleExport = async () => {
     if (!hasSelectedData || selectedRecordCount === 0 || loadingRelatedData || relatedDataError) return;
     switch (exportFormat) {
       case 'pdf':
-        generatePDF();
+        await generatePDF();
         break;
       case 'excel':
-        generateExcel();
+        await generateExcel();
         break;
       case 'csv':
-        generateCSV();
+        await generateCSV();
         break;
       case 'json':
-        generateJSON();
+        await generateJSON();
         break;
       default:
-        generatePDF();
+        await generatePDF();
     }
   };
 
