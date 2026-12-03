@@ -1,5 +1,5 @@
 // Login.jsx - VERSÃO CORRIGIDA (SALVA NO LOCALSTORAGE AQUI)
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { 
@@ -33,17 +33,20 @@ function Login() {
   const [error, setError] = useState("");
   const [passwordStrength, setPasswordStrength] = useState(0);
   const [particles, setParticles] = useState([]);
-  const [googleButtonWidth, setGoogleButtonWidth] = useState(340);
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(0);
+  const googleButtonContainer = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
-    const updateGoogleButtonWidth = () => {
-      setGoogleButtonWidth(Math.max(200, Math.min(340, window.innerWidth - 80)));
-    };
+    const container = googleButtonContainer.current;
+    if (!container) return undefined;
 
-    updateGoogleButtonWidth();
-    window.addEventListener("resize", updateGoogleButtonWidth);
-    return () => window.removeEventListener("resize", updateGoogleButtonWidth);
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.floor(entry.contentRect.width);
+      if (width >= 200) setGoogleButtonWidth(width);
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
   }, []);
 
   // Gerar partículas para background
@@ -362,18 +365,20 @@ function Login() {
               <div className="divider">
                 <span>ou</span>
               </div>
-              <div className="social-login">
+              <div className="social-login" ref={googleButtonContainer}>
                 <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-                  <GoogleLogin
-                    onSuccess={handleGoogleSuccess}
-                    onError={() => setError("Não foi possível autenticar com o Google. Tente novamente.")}
-                    text="continue_with"
-                    theme="outline"
-                    size="large"
-                    shape="pill"
-                    logo_alignment="center"
-                    width={googleButtonWidth}
-                  />
+                  {googleButtonWidth >= 200 && (
+                    <GoogleLogin
+                      onSuccess={handleGoogleSuccess}
+                      onError={() => setError("Não foi possível autenticar com o Google. Tente novamente.")}
+                      text="continue_with"
+                      theme="outline"
+                      size="large"
+                      shape="rectangular"
+                      logo_alignment="left"
+                      width={googleButtonWidth}
+                    />
+                  )}
                 </GoogleOAuthProvider>
               </div>
             </>
