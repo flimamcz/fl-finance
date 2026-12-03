@@ -724,13 +724,91 @@
   }
 
   .admin-users-table {
-    min-width: 720px;
+    min-width: 0;
+  }
+
+  .admin-users-table thead {
+    display: none;
+  }
+
+  .admin-users-table,
+  .admin-users-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .admin-users-table tbody tr {
+    display: block;
+    margin: 10px 10px 12px;
+    overflow: hidden;
+    border: 1px solid var(--app-border, #dce5f2);
+    border-radius: 12px;
+    background: var(--app-surface, #fff);
+  }
+
+  .admin-users-table td {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--app-border, #dce5f2);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-users-table td::before {
+    color: var(--app-muted, #6d7f9b);
+    content: "";
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .admin-users-table td:nth-child(1)::before { content: "Usuário"; }
+  .admin-users-table td:nth-child(2)::before { content: "Conta"; }
+  .admin-users-table td:nth-child(3)::before { content: "Cadastro"; }
+  .admin-users-table td:nth-child(4)::before { content: "Ações"; }
+
+  .admin-users-table td:first-child {
+    padding-top: 13px;
+  }
+
+  .admin-users-table td:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-users-table td.admin-empty {
+    display: block;
+    height: auto;
+    padding: 34px 14px;
+  }
+
+  .admin-user-name {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .admin-user-name small {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-row-actions {
+    min-width: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .admin-action-button {
+    min-height: 38px;
   }
 
   .admin-users-table th,
   .admin-users-table td {
-    padding-right: 13px;
-    padding-left: 13px;
+    padding-right: 12px;
+    padding-left: 12px;
   }
 
   .admin-feedback {

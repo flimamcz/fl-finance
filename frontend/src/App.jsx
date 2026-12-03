@@ -18,6 +18,7 @@ const Expenses = lazy(() => import("./app/Pages/Expenses"));
 const TransactionAnalytics = lazy(() => import("./app/Pages/TransactionAnalytics"));
 const ImportTransactions = lazy(() => import("./app/Pages/ImportTransactions"));
 const Admin = lazy(() => import("./app/Pages/Admin"));
+const SecurityMonitoring = lazy(() => import("./app/Pages/SecurityMonitoring"));
 const appShellPaths = new Set([
   "/home",
   "/profile",
@@ -28,6 +29,7 @@ const appShellPaths = new Set([
   "/import-transactions",
   "/investments",
   "/admin",
+  "/admin/security",
 ]);
 
 function App() {
@@ -138,6 +140,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <Admin />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/security"
+              element={
+                <ProtectedRoute>
+                  <SecurityMonitoring />
                 </ProtectedRoute>
               }
             />

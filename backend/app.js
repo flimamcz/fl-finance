@@ -9,12 +9,27 @@ const authRouter = require("./src/app/routes/auth.routes");
 const debtsRouter = require("./src/app/routes/debts.routes");
 const investmentsRouter = require("./src/app/routes/investments.routes");
 const adminRouter = require("./src/app/routes/admin.routes");
+const { inspectRequest, recordEvent } = require("./src/app/services/SecurityEvent.service");
 
 const app = express();
 
 if (process.env.TRUST_PROXY === "1") {
   app.set("trust proxy", 1);
 }
+
+app.use((req, _res, next) => {
+  const signal = inspectRequest(req);
+  if (signal) {
+    void recordEvent({
+      req,
+      eventType: signal.eventType,
+      severity: signal.severity,
+      source: "http",
+      pathSignature: signal.pathSignature,
+    });
+  }
+  next();
+});
 
 const defaultOrigins = process.env.NODE_ENV === "production"
   ? ""
@@ -49,6 +64,12 @@ app.use((req, res, next) => {
   const origin = req.get("Origin");
   if (origin && allowedOrigins.includes(origin)) return next();
 
+  void recordEvent({
+    req,
+    eventType: "origin_rejected",
+    severity: "warning",
+    source: "http",
+  });
   return res.status(403).json({
     error: true,
     message: "Origem não autorizada para esta operação.",
@@ -109,6 +130,13 @@ app.get("/", (req, res) => {
 
 // Tratamento de rotas não encontradas
 app.use((req, res) => {
+  void recordEvent({
+    req,
+    eventType: "route_not_found",
+    severity: "info",
+    source: "http",
+    pathSignature: "unmatched_route",
+  });
   res.status(404).json({
     error: true,
     message: "Rota não encontrada",

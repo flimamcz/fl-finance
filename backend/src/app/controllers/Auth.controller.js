@@ -1,6 +1,7 @@
 // src/app/controllers/Auth.controller.js
 const authService = require('../services/Auth.service');
 const jwt = require("jsonwebtoken");
+const { recordEvent } = require("../services/SecurityEvent.service");
 const { clearAuthCookies, csrfCookieName, getCookie, sessionCookieName, setAuthCookies } =
   require("../services/AuthCookie.service");
 
@@ -49,6 +50,7 @@ const login = async (req, res) => {
     const loginIdentifier = identifier || username || email;
     
     if (!loginIdentifier || !password) {
+      void recordEvent({ req, eventType: "password_login_failure", severity: "warning", source: "password" });
       return res.status(400).json({ 
         error: true, 
         message: "Usuário ou email e senha são obrigatórios"
@@ -59,12 +61,19 @@ const login = async (req, res) => {
     const { error, message } = loginResult;
     
     if (error) {
+      void recordEvent({
+        req,
+        eventType: "password_login_failure",
+        severity: loginResult.blocked ? "high" : "warning",
+        source: "password",
+      });
       return res.status(loginResult.blocked ? 403 : 401).json({
         error: true, 
         message 
       });
     }
 
+    void recordEvent({ req, eventType: "password_login_success", severity: "info", source: "password" });
     const csrfToken = setAuthCookies(res, message.token, rememberMe === true);
     const expiresAt = jwt.decode(message.token).exp * 1000;
     return res.status(200).json({
@@ -87,18 +96,26 @@ const googleLogin = async (req, res) => {
   res.set("Cache-Control", "no-store");
   const { credential, rememberMe } = req.body || {};
   if (typeof credential !== "string" || !credential.trim() || credential.length > 8192) {
+    void recordEvent({ req, eventType: "google_login_failure", severity: "warning", source: "google" });
     return res.status(400).json({ error: true, message: "Credencial Google inválida." });
   }
 
   try {
     const result = await authService.loginWithGoogle(credential);
     if (result.error) {
+      void recordEvent({
+        req,
+        eventType: "google_login_failure",
+        severity: result.blocked ? "high" : "warning",
+        source: "google",
+      });
       return res.status(result.status || 401).json({
         error: true,
         message: result.message,
       });
     }
 
+    void recordEvent({ req, eventType: "google_login_success", severity: "info", source: "google" });
     const csrfToken = setAuthCookies(res, result.message.token, rememberMe === true);
     const expiresAt = jwt.decode(result.message.token).exp * 1000;
     return res.status(200).json({
@@ -121,6 +138,7 @@ const verify = async (req, res) => {
     res.set("Cache-Control", "no-store");
     const token = getCookie(req, sessionCookieName);
     if (!token) {
+      void recordEvent({ req, eventType: "session_verification_failure", severity: "warning", source: "session" });
       return res.status(401).json({ 
         error: true, 
         message: "Sessão ausente"
@@ -130,6 +148,7 @@ const verify = async (req, res) => {
     const { error, message } = await authService.verifyToken(token);
     
     if (error) {
+      void recordEvent({ req, eventType: "session_verification_failure", severity: "warning", source: "session" });
       clearAuthCookies(res);
       return res.status(401).json({ 
         error: true, 

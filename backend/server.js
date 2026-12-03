@@ -4,6 +4,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "..", ".env") });
 const app = require("./app");
 const { settleDueInstallments } = require("./src/app/services/Debt.service");
 const { purgeExpiredArchivedAccounts } = require("./src/app/services/ArchivedAccountPurge.service");
+const { pruneExpired: pruneSecurityEvents } = require("./src/app/services/SecurityEvent.service");
 
 if (!process.env.JWT_SECRET) {
   console.error("JWT_SECRET precisa estar configurado para iniciar o servidor.");
@@ -39,6 +40,15 @@ const purgeArchivedAccounts = async () => {
 
 purgeArchivedAccounts();
 setInterval(purgeArchivedAccounts, 60 * 60 * 1000);
+
+pruneSecurityEvents(true).catch((error) => {
+  console.error("Initial security event retention cleanup failed:", error.name);
+});
+setInterval(() => {
+  pruneSecurityEvents(true).catch((error) => {
+    console.error("Security event retention cleanup failed:", error.name);
+  });
+}, 60 * 60 * 1000);
 
 console.info("Starting FL Finance API", {
   environment: process.env.NODE_ENV || "development",

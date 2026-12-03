@@ -1,5 +1,7 @@
 "use strict";
 
+const { recordEvent } = require("../services/SecurityEvent.service");
+
 const createRateLimiter = ({ limit, windowMs, keyGenerator }) => {
   const attempts = new Map();
   let requestsSinceCleanup = 0;
@@ -26,6 +28,10 @@ const createRateLimiter = ({ limit, windowMs, keyGenerator }) => {
     }
 
     if (bucket.count > limit) {
+      if (!bucket.rateLimitEventRecorded) {
+        bucket.rateLimitEventRecorded = true;
+        void recordEvent({ req, eventType: "rate_limit_block", severity: "warning", source: "rate_limit" });
+      }
       res.set("Retry-After", String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
       return res.status(429).json({
         error: true,

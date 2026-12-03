@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
   FiCreditCard,
+  FiActivity,
   FiDollarSign,
   FiHome,
   FiList,
@@ -111,7 +112,7 @@ function Header() {
   const secondaryMobileItems = navItems.filter(
     ({ label }) => !mobilePrimaryLabels.includes(label),
   );
-  const isAdminPage = location.pathname === "/admin";
+  const isAdminPage = location.pathname.startsWith("/admin");
   const isMoreActive = isProfilePage || isAdminPage || secondaryMobileItems.some(({ path }) => location.pathname === path);
 
   return (
@@ -187,6 +188,16 @@ function Header() {
                 <span>Painel administrativo</span>
               </NavLink>
             )}
+            {user?.isAdmin && (
+              <NavLink
+                to="/admin/security"
+                className={({ isActive }) => `more-menu-link ${isActive ? "active" : ""}`}
+                onClick={() => setMoreOpen(false)}
+              >
+                <FiActivity aria-hidden="true" />
+                <span>Monitoramento de segurança</span>
+              </NavLink>
+            )}
             <button
               type="button"
               className="more-menu-link logout-link"
@@ -247,6 +258,16 @@ function Header() {
               >
                 <FiShield aria-hidden="true" />
                 <span>Painel administrativo</span>
+              </NavLink>
+            )}
+            {user?.isAdmin && (
+              <NavLink
+                to="/admin/security"
+                className={({ isActive }) => `more-menu-link ${isActive ? "active" : ""}`}
+                onClick={() => setMoreOpen(false)}
+              >
+                <FiActivity aria-hidden="true" />
+                <span>Monitoramento de segurança</span>
               </NavLink>
             )}
             <button

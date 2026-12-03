@@ -1,5 +1,6 @@
 const authService = require('../services/Auth.service');
 const crypto = require("crypto");
+const { recordEvent } = require("../services/SecurityEvent.service");
 const { csrfCookieName, getCookie, sessionCookieName } = require("../services/AuthCookie.service");
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -17,6 +18,7 @@ const authenticate = async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     const token = getCookie(req, sessionCookieName);
     if (!token) {
+      void recordEvent({ req, eventType: "authorization_denied", severity: "warning", source: "authorization" });
       return res.status(401).json({
         error: true,
         message: "Sessão ausente. Faça login novamente.",
@@ -25,6 +27,7 @@ const authenticate = async (req, res, next) => {
 
     if (!safeMethods.has(req.method)
       && !isValidCsrfToken(getCookie(req, csrfCookieName), req.get("X-CSRF-Token"))) {
+      void recordEvent({ req, eventType: "authorization_denied", severity: "warning", source: "authorization" });
       return res.status(401).json({
         error: true,
         message: "Token CSRF inválido ou ausente.",
@@ -33,6 +36,7 @@ const authenticate = async (req, res, next) => {
 
     const { error, message } = await authService.verifyToken(token);
     if (error) {
+      void recordEvent({ req, eventType: "authorization_denied", severity: "warning", source: "authorization" });
       return res.status(401).json({
         error: true,
         message: "Token inválido ou expirado",

@@ -8,6 +8,7 @@ const {
   archiveUser,
   editUser,
   listUsers,
+  listSecurityEvents,
   restoreUser,
   setUserBlocked,
 } = require("../controllers/Admin.controller");
@@ -16,6 +17,7 @@ const router = express.Router();
 
 router.use(authenticate, requireAdmin);
 router.get("/users", listUsers);
+router.get("/security/events", listSecurityEvents);
 router.patch("/users/:id", editUser);
 router.patch("/users/:id/block", setUserBlocked(true));
 router.patch("/users/:id/unblock", setUserBlocked(false));

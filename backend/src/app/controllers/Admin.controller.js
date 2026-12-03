@@ -1,6 +1,29 @@
 "use strict";
 
 const adminService = require("../services/Admin.service");
+const securityEventService = require("../services/SecurityEvent.service");
+
+const listSecurityEvents = async (req, res) => {
+  const windows = { "24h": 24, "7d": 24 * 7, "30d": 24 * 30 };
+  const windowKey = typeof req.query.window === "string" ? req.query.window : "24h";
+  const eventType = typeof req.query.type === "string" ? req.query.type : "";
+  if (!Object.prototype.hasOwnProperty.call(windows, windowKey)
+    || (eventType && !securityEventService.EVENT_TYPES.has(eventType))) {
+    return res.status(400).json({ error: true, message: "Filtros de monitoramento inválidos." });
+  }
+
+  try {
+    return res.status(200).json({
+      error: false,
+      window: windowKey,
+      retentionDays: securityEventService.RETENTION_DAYS,
+      ...await securityEventService.getEvents({ windowHours: windows[windowKey], eventType }),
+    });
+  } catch (error) {
+    console.error("Security event listing failed:", error.name);
+    return res.status(500).json({ error: true, message: "Não foi possível carregar o monitoramento." });
+  }
+};
 
 const listUsers = async (req, res) => {
   try {
@@ -158,4 +181,12 @@ const restoreUser = async (req, res) => {
   }
 };
 
-module.exports = { archiveUser, editUser, generateRecoveryCode, listUsers, restoreUser, setUserBlocked };
+module.exports = {
+  archiveUser,
+  editUser,
+  generateRecoveryCode,
+  listSecurityEvents,
+  listUsers,
+  restoreUser,
+  setUserBlocked,
+};
