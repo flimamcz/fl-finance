@@ -29,10 +29,22 @@ function Login() {
   const [rememberMe, setRememberMe] = useState(getRememberMe);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMethod, setLoadingMethod] = useState("");
   const [error, setError] = useState("");
   const [passwordStrength, setPasswordStrength] = useState(0);
   const [particles, setParticles] = useState([]);
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(340);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const updateGoogleButtonWidth = () => {
+      setGoogleButtonWidth(Math.max(200, Math.min(340, window.innerWidth - 80)));
+    };
+
+    updateGoogleButtonWidth();
+    window.addEventListener("resize", updateGoogleButtonWidth);
+    return () => window.removeEventListener("resize", updateGoogleButtonWidth);
+  }, []);
 
   // Gerar partículas para background
   useEffect(() => {
@@ -91,6 +103,7 @@ function Login() {
       return;
     }
 
+    setLoadingMethod("password");
     setLoading(true);
 
     try {
@@ -127,6 +140,7 @@ function Login() {
       
     } finally {
       setLoading(false);
+      setLoadingMethod("");
     }
   };
 
@@ -137,6 +151,7 @@ function Login() {
     }
 
     setError("");
+    setLoadingMethod("google");
     setLoading(true);
     try {
       const response = await apiFetch(`${API_BASE_URL}/auth/google`, {
@@ -157,6 +172,7 @@ function Login() {
       setError(loginError.message || "Não foi possível entrar com o Google.");
     } finally {
       setLoading(false);
+      setLoadingMethod("");
     }
   };
 
@@ -352,8 +368,11 @@ function Login() {
                     onSuccess={handleGoogleSuccess}
                     onError={() => setError("Não foi possível autenticar com o Google. Tente novamente.")}
                     text="continue_with"
-                    shape="rectangular"
-                    width="350"
+                    theme="outline"
+                    size="large"
+                    shape="pill"
+                    logo_alignment="center"
+                    width={googleButtonWidth}
                   />
                 </GoogleOAuthProvider>
               </div>
@@ -368,7 +387,9 @@ function Login() {
         <div className="loading-toast" role="status" aria-live="polite">
           <div className="toast-content">
             <span className="spinner" aria-hidden="true" />
-            <span>Conectando à sua conta...</span>
+            <span>
+              {loadingMethod === "google" ? "Entrando com Google..." : "Verificando seus dados..."}
+            </span>
           </div>
         </div>
       )}

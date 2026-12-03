@@ -1507,6 +1507,34 @@ input:focus-visible {
   padding: 0 13px;
 }
 
+.login-page .social-login {
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid #d8e3e8;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(32, 66, 79, 0.07);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.login-page .social-login > div {
+  max-width: 100%;
+}
+
+.login-page .social-login iframe {
+  display: block;
+  max-width: 100%;
+}
+
+.login-page .social-login:hover {
+  transform: translateY(-1px);
+  border-color: #9ab8ed;
+  box-shadow: 0 7px 18px rgba(66, 133, 244, 0.14);
+}
+
 .login-page .social-btn {
   min-height: 43px;
   padding: 9px 12px;
@@ -1540,6 +1568,19 @@ input:focus-visible {
 .login-page :is(button, a, input):focus-visible {
   outline: 3px solid rgba(8, 127, 112, 0.42);
   outline-offset: 3px;
+}
+
+.login-page .loading-toast .toast-content {
+  border-color: #d3e5e2;
+  background: #fff;
+  color: #17343a;
+  box-shadow: 0 12px 32px rgba(23, 52, 58, 0.16);
+}
+
+.login-page .loading-toast .spinner {
+  flex: 0 0 auto;
+  border-color: #dce8e7;
+  border-top-color: #078675;
 }
 
 @keyframes ambient-drift {
