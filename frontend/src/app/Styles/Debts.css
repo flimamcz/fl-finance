@@ -1243,6 +1243,25 @@ body.dark-mode .debt-payment-summary .debt-payment-sequence {
   font-size: 12px;
 }
 
+.debt-settle-button:disabled {
+  cursor: wait;
+  opacity: 0.78;
+}
+
+.debt-settle-spinner {
+  animation: debt-settle-spin 900ms linear infinite;
+}
+
+@keyframes debt-settle-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .debt-settle-spinner {
+    animation: none;
+  }
+}
+
 .debt-quick-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

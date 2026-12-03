@@ -166,8 +166,8 @@ function Debts() {
     return result;
   }, []);
 
-  const loadDebts = useCallback(async () => {
-    setLoading(true);
+  const loadDebts = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) setLoading(true);
     setError("");
     try {
       const result = await apiRequest("/debts");
@@ -182,7 +182,7 @@ function Debts() {
     } catch (requestError) {
       setError(requestError.message);
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   }, [apiRequest, getAllTransactions]);
 
@@ -646,7 +646,7 @@ function Debts() {
     try {
       await apiRequest(`/debts/${debt.id}/settle`, { method: "POST" });
       setNotice("Dívida liquidada com sucesso.");
-      await loadDebts();
+      await loadDebts({ showLoading: false });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -1032,7 +1032,10 @@ function Debts() {
                             <div className="debt-card-actions">
                               <button className="debt-edit-button" onClick={() => openDebtEditor(debt)} type="button"><FiEdit3 />Editar dívida</button>
                               {(debt.installments || []).some((installment) => installment.status === "pending") && (
-                                <button className="debt-settle-button" disabled={busyInstallment === debt.id} onClick={() => settleDebt(debt)} type="button">{busyInstallment === debt.id ? "Liquidando..." : "Liquidar dívida"}</button>
+                                <button className="debt-settle-button" disabled={busyInstallment === debt.id} onClick={() => settleDebt(debt)} type="button">
+                                  {busyInstallment === debt.id && <FiRefreshCw aria-hidden="true" className="debt-settle-spinner" />}
+                                  {busyInstallment === debt.id ? "Liquidando..." : "Liquidar dívida"}
+                                </button>
                               )}
                               <button
                                 aria-label={paidCount > 0 ? "Desfaça os pagamentos antes de excluir esta dívida" : `Excluir dívida ${debt.name}`}
