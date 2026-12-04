@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { isIP } = require("net");
 const { Op } = require("sequelize");
 const { SecurityEvent } = require("../../models");
 
@@ -14,6 +15,7 @@ const EVENT_TYPES = new Set([
   "session_verification_failure",
   "authorization_denied",
   "rate_limit_block",
+  "http_request",
   "directory_scan_detected",
   "http_server_error",
   "http_probe",
@@ -63,6 +65,10 @@ const hashRequestPath = (requestPath) => {
     .update(`request-path:${requestPath.toLowerCase()}`)
     .digest("hex");
 };
+
+const getClientIp = (ip) => (
+  typeof ip === "string" && isIP(ip) ? ip.slice(0, 45) : null
+);
 
 const getPort = (port) => (
   Number.isInteger(port) && port > 0 && port <= 65535 ? port : null
@@ -144,16 +150,23 @@ const pruneExpired = async (force = false) => {
   lastPrunedAt = now;
 };
 
-const recordEvent = async ({ req, eventType, severity, source, pathSignature }) => {
+const recordEvent = async ({ req, eventType, severity, source, pathSignature, responseStatus }) => {
   try {
     if (!EVENT_TYPES.has(eventType) || !SEVERITIES.has(severity) || !SOURCES.has(source)) return;
     if (pathSignature && !PATH_SIGNATURES.has(pathSignature)) return;
     const clientIpHash = hashClientIp(req?.ip || req?.socket?.remoteAddress);
+    const clientIp = getClientIp(req?.ip || req?.socket?.remoteAddress);
     const requestPathHash = eventType === "route_not_found"
       ? hashRequestPath(req?.path)
       : null;
+    const requestPath = typeof req?.path === "string" ? req.path.slice(0, 512) : null;
     const requestMethod = typeof req?.method === "string"
       ? req.method.toUpperCase().slice(0, 10)
+      : null;
+    const rawUserAgent = req?.get?.("user-agent") || req?.headers?.["user-agent"];
+    const userAgent = typeof rawUserAgent === "string" ? rawUserAgent.slice(0, 512) : null;
+    const statusCode = Number.isInteger(responseStatus) && responseStatus >= 100 && responseStatus <= 599
+      ? responseStatus
       : null;
     if (!shouldRecordUnusualRequest({
       eventType,
@@ -169,8 +182,12 @@ const recordEvent = async ({ req, eventType, severity, source, pathSignature }) 
       severity,
       source,
       requestMethod,
+      requestPath,
       pathSignature: pathSignature || null,
       requestPathHash,
+      responseStatus: statusCode,
+      clientIp,
+      userAgent,
       localPort: getPort(req?.socket?.localPort),
       remotePort: getPort(req?.socket?.remotePort),
       // Express req.ip follows the application's trust-proxy setting; never read X-Forwarded-For directly.
@@ -221,7 +238,11 @@ const getEvents = async ({ windowHours, eventType }) => {
         "eventType",
         "severity",
         "source",
+        "clientIp",
         "requestMethod",
+        "requestPath",
+        "responseStatus",
+        "userAgent",
         "pathSignature",
         "localPort",
         "remotePort",
@@ -256,6 +277,7 @@ const getEvents = async ({ windowHours, eventType }) => {
     summary: {
       total,
       failures: (byType.password_login_failure || 0) + (byType.google_login_failure || 0),
+      requests: byType.http_request || 0,
       denied: byType.authorization_denied || 0,
       rateLimited: byType.rate_limit_block || 0,
       directoryScans: byType.directory_scan_detected || 0,
@@ -280,6 +302,7 @@ module.exports = {
   getPathSignature,
   hashClientIp,
   hashRequestPath,
+  getClientIp,
   inspectRequest,
   pruneExpired,
   recordEvent,

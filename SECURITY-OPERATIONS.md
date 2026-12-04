@@ -74,16 +74,23 @@ for common directory-enumeration targets (for example, dirsearch wordlists)
 can be observed. Known application routes continue to serve the SPA, while
 missing `/assets/*` files do not fall through to the app shell.
 
-The API records a keyed HMAC of each distinct missing path, never its raw path.
+The API records a keyed HMAC of each distinct missing path for correlation.
 Twelve distinct missing paths from the same keyed client address within 60
 seconds create a high-severity `directory_scan_detected` event. Repeated paths
 and repeated alerts are deduplicated; the security event retention period is
 30 days. Apply the security-event migrations before starting the API.
 
+The admin security panel also stores each HTTP request's resolved client IP,
+path (without query string), method, response status, user agent, server port,
+and observed source port. Request bodies, cookies, authorization headers, and
+query parameters are not stored. IP and route details are visible only through
+the authenticated administrator endpoint and are removed with the 30-day event
+retention. Verify `TRUST_PROXY` against the hosting proxy chain; otherwise the
+displayed IP may identify a proxy rather than the original client.
+
 This is detection and alerting, not an automatic IP block or a replacement for
-the Vercel/Render firewall. Client attribution depends on Express trusting only
-the actual hosting proxy chain; configure `TRUST_PROXY` for the deployed
-topology and never trust arbitrary client-supplied forwarding headers.
+the Vercel/Render firewall. Never trust arbitrary client-supplied forwarding
+headers.
 
 ## Spreadsheet export
 

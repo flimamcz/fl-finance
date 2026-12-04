@@ -184,6 +184,24 @@
   font-size: 11px;
 }
 
+.security-request-details {
+  display: grid;
+  gap: 4px;
+  margin-top: 5px;
+  color: var(--app-text);
+  font-size: 11px;
+}
+
+.security-request-details code {
+  overflow-wrap: anywhere;
+  color: var(--app-accent-strong);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.security-user-agent {
+  overflow-wrap: anywhere;
+}
+
 .security-event time {
   display: inline-flex;
   align-items: center;

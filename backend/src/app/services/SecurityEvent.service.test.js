@@ -6,7 +6,7 @@ const crypto = require("crypto");
 const { SecurityEvent } = require("../../models");
 const service = require("./SecurityEvent.service");
 
-test("security events persist only allowlisted metadata and keyed client-IP hashes", async () => {
+test("security events persist allowlisted metadata and keyed client-IP hashes", async () => {
   const originals = { create: SecurityEvent.create, destroy: SecurityEvent.destroy };
   const inserted = [];
   SecurityEvent.create = async (event) => { inserted.push(event); };
@@ -29,6 +29,7 @@ test("security events persist only allowlisted metadata and keyed client-IP hash
 
     assert.equal(inserted.length, 1);
     assert.deepEqual(Object.keys(inserted[0]).sort(), [
+      "clientIp",
       "clientIpHash",
       "createdAt",
       "eventType",
@@ -36,20 +37,24 @@ test("security events persist only allowlisted metadata and keyed client-IP hash
       "pathSignature",
       "remotePort",
       "requestMethod",
+      "requestPath",
       "requestPathHash",
+      "responseStatus",
       "severity",
       "source",
+      "userAgent",
     ]);
     assert.equal(inserted[0].eventType, "password_login_failure");
     assert.equal(inserted[0].requestMethod, "POST");
     assert.equal(inserted[0].localPort, 5000);
     assert.equal(inserted[0].remotePort, 43122);
     assert.equal(inserted[0].pathSignature, null);
+    assert.equal(inserted[0].clientIp, "203.0.113.17");
     assert.equal(
       inserted[0].clientIpHash,
       crypto.createHmac("sha256", "test-only-hash-secret").update("203.0.113.17").digest("hex"),
     );
-    assert.equal(JSON.stringify(inserted[0]).includes("203.0.113.17"), false);
+    assert.equal(JSON.stringify(inserted[0]).includes("203.0.113.17"), true);
     assert.equal(JSON.stringify(inserted[0]).includes("must-not-be-persisted"), false);
   } finally {
     SecurityEvent.create = originals.create;
@@ -59,31 +64,75 @@ test("security events persist only allowlisted metadata and keyed client-IP hash
   }
 });
 
-test("server error signals are stored without retaining raw request paths", async () => {
+test("server error signals store request route and status without query parameters", async () => {
   const originals = { create: SecurityEvent.create, destroy: SecurityEvent.destroy };
   const inserted = [];
   SecurityEvent.create = async (event) => { inserted.push(event); };
   SecurityEvent.destroy = async () => 0;
   try {
     await service.recordEvent({
-      req: { ip: "203.0.113.20", method: "POST", path: "/private/customer-data" },
+      req: {
+        ip: "203.0.113.20",
+        method: "POST",
+        path: "/private/customer-data",
+        originalUrl: "/private/customer-data?token=must-not-be-recorded",
+      },
       eventType: "http_server_error",
       severity: "high",
       source: "http",
+      responseStatus: 500,
     });
 
     assert.equal(inserted.length, 1);
     assert.equal(inserted[0].eventType, "http_server_error");
     assert.equal(inserted[0].severity, "high");
-    assert.equal("path" in inserted[0], false);
-    assert.equal(JSON.stringify(inserted[0]).includes("/private/customer-data"), false);
+    assert.equal(inserted[0].clientIp, "203.0.113.20");
+    assert.equal(inserted[0].requestPath, "/private/customer-data");
+    assert.equal(inserted[0].responseStatus, 500);
+    assert.equal(JSON.stringify(inserted[0]).includes("token=must-not-be-recorded"), false);
   } finally {
     SecurityEvent.create = originals.create;
     SecurityEvent.destroy = originals.destroy;
   }
 });
 
-test("directory scan detection triggers after distinct missing paths and stores only keyed hashes", async () => {
+test("HTTP request events retain IP, route, method, ports and user agent but omit query data", async () => {
+  const originals = { create: SecurityEvent.create, destroy: SecurityEvent.destroy };
+  const inserted = [];
+  SecurityEvent.create = async (event) => { inserted.push(event); };
+  SecurityEvent.destroy = async () => 0;
+  try {
+    await service.recordEvent({
+      req: {
+        ip: "2001:db8::1",
+        method: "GET",
+        path: "/transactions",
+        originalUrl: "/transactions?session=do-not-log",
+        headers: { "user-agent": "FinanceDashboard/1.0" },
+        socket: { localPort: 10000, remotePort: 54321 },
+      },
+      eventType: "http_request",
+      severity: "info",
+      source: "http",
+      responseStatus: 200,
+    });
+
+    assert.equal(inserted.length, 1);
+    assert.equal(inserted[0].clientIp, "2001:db8::1");
+    assert.equal(inserted[0].requestPath, "/transactions");
+    assert.equal(inserted[0].requestMethod, "GET");
+    assert.equal(inserted[0].responseStatus, 200);
+    assert.equal(inserted[0].localPort, 10000);
+    assert.equal(inserted[0].remotePort, 54321);
+    assert.equal(inserted[0].userAgent, "FinanceDashboard/1.0");
+    assert.equal(JSON.stringify(inserted[0]).includes("session=do-not-log"), false);
+  } finally {
+    SecurityEvent.create = originals.create;
+    SecurityEvent.destroy = originals.destroy;
+  }
+});
+
+test("directory scan detection triggers after distinct missing paths and stores the route for admin review", async () => {
   const originals = {
     create: SecurityEvent.create,
     count: SecurityEvent.count,
@@ -124,7 +173,8 @@ test("directory scan detection triggers after distinct missing paths and stores 
     assert.equal(alerts[0].severity, "high");
     assert.equal(alerts[0].pathSignature, "directory_enumeration");
     assert.equal(notFoundEvents.every(({ requestPathHash }) => /^[a-f0-9]{64}$/.test(requestPathHash)), true);
-    assert.equal(JSON.stringify(inserted).includes("/wp-content/plugins"), false);
+    assert.equal(notFoundEvents[0].requestPath, "/wp-content/plugins/probe-0");
+    assert.equal(alerts[0].requestPath, "/wp-content/plugins/probe-11");
   } finally {
     SecurityEvent.create = originals.create;
     SecurityEvent.count = originals.count;
@@ -146,7 +196,11 @@ test("event reads aggregate counts and exclude the correlation hash", async () =
         "eventType",
         "severity",
         "source",
+        "clientIp",
         "requestMethod",
+        "requestPath",
+        "responseStatus",
+        "userAgent",
         "pathSignature",
         "localPort",
         "remotePort",

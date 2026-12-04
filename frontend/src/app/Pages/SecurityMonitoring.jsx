@@ -24,6 +24,7 @@ const typeLabels = {
   session_verification_failure: "Verificação de sessão recusada",
   authorization_denied: "Acesso negado",
   rate_limit_block: "Bloqueio por limite de tentativas",
+  http_request: "Requisição HTTP",
   directory_scan_detected: "Enumeração de diretórios detectada",
   http_server_error: "Erro interno do servidor (5xx)",
   http_probe: "Sondagem HTTP suspeita",
@@ -67,6 +68,7 @@ function SecurityMonitoring() {
     summary: {
       total: 0,
       failures: 0,
+      requests: 0,
       denied: 0,
       rateLimited: 0,
       directoryScans: 0,
@@ -183,11 +185,12 @@ function SecurityMonitoring() {
 
         <aside className="security-notice" role="note">
           <FiAlertTriangle aria-hidden="true" />
-          <p>12 caminhos inexistentes distintos da mesma origem em 60 segundos geram um alerta de varredura. Os caminhos e IPs não são exibidos nem armazenados em claro; estes sinais são indicadores para análise, não prova de comprometimento.</p>
+          <p>12 caminhos inexistentes distintos da mesma origem em 60 segundos geram um alerta de varredura. IPs e detalhes das requisições ficam visíveis somente para administradores e são removidos após 30 dias. Queries e corpos das requisições não são registrados.</p>
         </aside>
 
         <section className="security-summary" aria-label="Resumo de eventos">
           <article className="security-summary-card"><span>Total observado</span><strong>{summary.total}</strong></article>
+          <article className="security-summary-card"><span>Requisições HTTP</span><strong>{summary.requests}</strong></article>
           <article className="security-summary-card"><span>Falhas de autenticação</span><strong>{summary.failures}</strong></article>
           <article className="security-summary-card is-high"><span>Erros do servidor (5xx)</span><strong>{summary.serverErrors}</strong></article>
           <article className="security-summary-card"><span>Acessos negados</span><strong>{summary.denied}</strong></article>
@@ -249,14 +252,30 @@ function SecurityMonitoring() {
                       {[
                         sourceLabels[event.source] || "Sistema",
                         event.requestMethod,
+                        event.responseStatus ? `HTTP ${event.responseStatus}` : null,
                         signatureLabels[event.pathSignature],
                       ].filter(Boolean).join(" · ")}
                     </span>
+                    {(event.clientIp || event.requestPath || event.userAgent) && (
+                      <div className="security-request-details">
+                        {event.clientIp && (
+                          <span><strong>IP:</strong> <code>{event.clientIp}</code></span>
+                        )}
+                        {event.requestPath && (
+                          <span><strong>Rota:</strong> <code>{event.requestPath}</code></span>
+                        )}
+                        {event.userAgent && (
+                          <span className="security-user-agent" title={event.userAgent}>
+                            <strong>Cliente:</strong> {event.userAgent}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="security-event-meta">
                     {(event.localPort || event.remotePort) && (
                       <span>
-                        Portas observadas: entrada {event.localPort || "—"} · origem {event.remotePort || "—"}
+                        Porta do servidor {event.localPort || "—"} · origem observada {event.remotePort || "—"}
                       </span>
                     )}
                     <time dateTime={event.createdAt}><FiClock aria-hidden="true" />{formatDate(event.createdAt)}</time>
@@ -271,7 +290,7 @@ function SecurityMonitoring() {
         </p>
         <p className="security-privacy">
           <FiActivity aria-hidden="true" />
-          Endereços IP não são exibidos nem armazenados em claro; a correlação, quando disponível, usa um hash com chave.
+          IPs são os endereços resolvidos pelo proxy confiável do servidor; a atribuição correta depende da configuração de TRUST_PROXY no Render.
         </p>
       </main>
     </div>

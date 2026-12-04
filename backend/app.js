@@ -33,12 +33,26 @@ app.use((req, _res, next) => {
 
 app.use((req, res, next) => {
   res.once("finish", () => {
+    void recordEvent({
+      req,
+      eventType: "http_request",
+      severity: "info",
+      source: "http",
+      responseStatus: res.statusCode,
+    });
+  });
+  next();
+});
+
+app.use((req, res, next) => {
+  res.once("finish", () => {
     if (res.statusCode >= 500) {
       void recordEvent({
         req,
         eventType: "http_server_error",
         severity: "high",
         source: "http",
+        responseStatus: res.statusCode,
       });
     }
   });

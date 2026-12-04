@@ -21,9 +21,29 @@ module.exports = (sequelize, DataTypes) => sequelize.define(
       type: DataTypes.STRING(64),
       allowNull: true,
     },
+    clientIp: {
+      field: "client_ip",
+      type: DataTypes.STRING(45),
+      allowNull: true,
+    },
     requestMethod: {
       field: "request_method",
       type: DataTypes.STRING(10),
+      allowNull: true,
+    },
+    requestPath: {
+      field: "request_path",
+      type: DataTypes.STRING(512),
+      allowNull: true,
+    },
+    responseStatus: {
+      field: "response_status",
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    userAgent: {
+      field: "user_agent",
+      type: DataTypes.STRING(512),
       allowNull: true,
     },
     pathSignature: {
