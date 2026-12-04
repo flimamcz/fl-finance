@@ -23,9 +23,36 @@
 
 .security-summary {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 20px;
+}
+
+.security-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.security-status svg {
+  font-size: 15px;
+}
+
+.security-status.is-operational {
+  color: #16834b;
+}
+
+.security-status.is-unavailable {
+  color: #b84d38;
+}
+
+.security-status-time {
+  color: var(--app-muted);
+  font-weight: 500;
 }
 
 .security-summary-card,
@@ -198,6 +225,12 @@
 @media (max-width: 900px) {
   .security-summary {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .security-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

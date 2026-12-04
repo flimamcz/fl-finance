@@ -17,6 +17,10 @@ const listSecurityEvents = async (req, res) => {
       error: false,
       window: windowKey,
       retentionDays: securityEventService.RETENTION_DAYS,
+      monitoringStatus: {
+        status: "operational",
+        checkedAt: new Date().toISOString(),
+      },
       ...await securityEventService.getEvents({ windowHours: windows[windowKey], eventType }),
     });
   } catch (error) {

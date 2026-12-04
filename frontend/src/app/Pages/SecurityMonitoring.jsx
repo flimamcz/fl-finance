@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { FiActivity, FiAlertTriangle, FiClock, FiRefreshCw, FiShield } from "react-icons/fi";
+import {
+  FiActivity,
+  FiAlertTriangle,
+  FiCheckCircle,
+  FiClock,
+  FiRefreshCw,
+  FiShield,
+  FiXCircle,
+} from "react-icons/fi";
 import Header from "../Components/Header";
 import { useAuth } from "../Context/AuthContext";
 import { apiFetch } from "../Services/apiFetch";
@@ -16,6 +24,7 @@ const typeLabels = {
   session_verification_failure: "Verificação de sessão recusada",
   authorization_denied: "Acesso negado",
   rate_limit_block: "Bloqueio por limite de tentativas",
+  http_server_error: "Erro interno do servidor (5xx)",
   http_probe: "Sondagem HTTP suspeita",
   route_not_found: "Rota inexistente requisitada",
   unexpected_http_method: "Método HTTP inesperado",
@@ -52,11 +61,13 @@ function SecurityMonitoring() {
   const [windowKey, setWindowKey] = useState("24h");
   const [type, setType] = useState("");
   const [data, setData] = useState({
+    monitoringStatus: null,
     summary: {
       total: 0,
       failures: 0,
       denied: 0,
       rateLimited: 0,
+      serverErrors: 0,
       httpProbes: 0,
       unexpectedMethods: 0,
       rejectedOrigins: 0,
@@ -65,42 +76,67 @@ function SecurityMonitoring() {
     events: [],
   });
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
+  const activeRequest = useRef(null);
 
-  const loadEvents = useCallback(async () => {
-    setLoading(true);
+  const loadEvents = useCallback(async ({ background = false } = {}) => {
+    if (background && activeRequest.current) return;
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 10_000);
+    setRefreshing(true);
     setError("");
     try {
       const params = new URLSearchParams({ window: windowKey });
       if (type) params.set("type", type);
       const response = await apiFetch(`${API_BASE_URL}/admin/security/events?${params}`, {
         cache: "no-store",
+        signal: controller.signal,
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || result.error) {
         throw new Error(result.message || "Não foi possível carregar os eventos.");
       }
       setData(result);
       setLastUpdated(new Date());
     } catch (requestError) {
-      setError(requestError.message || "Falha ao carregar o monitoramento.");
+      if (requestError.name !== "AbortError" || timedOut) {
+        setError(timedOut
+          ? "O monitor não respondeu em 10 segundos."
+          : requestError.message || "Falha ao carregar o monitoramento.");
+      }
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeout);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [windowKey, type]);
 
   useEffect(() => {
     loadEvents();
     const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") loadEvents();
-    }, 60_000);
-    return () => window.clearInterval(interval);
+      if (document.visibilityState === "visible") loadEvents({ background: true });
+    }, 30_000);
+    return () => {
+      window.clearInterval(interval);
+      activeRequest.current?.abort();
+    };
   }, [loadEvents]);
 
   if (!user?.isAdmin) return authLoading ? null : <Navigate to="/home" replace />;
 
   const summary = data.summary;
+  const isOperational = data.monitoringStatus?.status === "operational" && !error;
   return (
     <div className="admin-page security-page">
       <Header />
@@ -110,15 +146,34 @@ function SecurityMonitoring() {
             <span className="admin-eyebrow"><FiShield aria-hidden="true" /> SEGURANÇA DO SISTEMA</span>
             <h1>Monitoramento de segurança</h1>
             <p>Eventos HTTP, tentativas de acesso e controles de autenticação observados pela aplicação.</p>
+            <div className={`security-status ${isOperational ? "is-operational" : "is-unavailable"}`} role="status">
+              {isOperational ? <FiCheckCircle aria-hidden="true" /> : <FiXCircle aria-hidden="true" />}
+              <span>
+                {loading && !lastUpdated
+                  ? "Conectando ao monitor…"
+                  : isOperational
+                    ? "API e banco operacionais"
+                    : "Sem comunicação com o monitor"}
+              </span>
+              {lastUpdated && (
+                <span className="security-status-time">
+                  Última consulta bem-sucedida às {new Intl.DateTimeFormat("pt-BR", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  }).format(lastUpdated)}
+                </span>
+              )}
+            </div>
           </div>
           <button
             type="button"
             className="admin-refresh security-refresh"
-            onClick={loadEvents}
-            disabled={loading}
+            onClick={() => loadEvents()}
+            disabled={refreshing}
             aria-label="Atualizar eventos de segurança"
           >
-            <FiRefreshCw aria-hidden="true" className={loading ? "is-spinning" : ""} />
+            <FiRefreshCw aria-hidden="true" className={refreshing ? "is-spinning" : ""} />
             Atualizar
           </button>
         </section>
@@ -131,6 +186,7 @@ function SecurityMonitoring() {
         <section className="security-summary" aria-label="Resumo de eventos">
           <article className="security-summary-card"><span>Total observado</span><strong>{summary.total}</strong></article>
           <article className="security-summary-card"><span>Falhas de autenticação</span><strong>{summary.failures}</strong></article>
+          <article className="security-summary-card is-high"><span>Erros do servidor (5xx)</span><strong>{summary.serverErrors}</strong></article>
           <article className="security-summary-card"><span>Acessos negados</span><strong>{summary.denied}</strong></article>
           <article className="security-summary-card"><span>Limites acionados</span><strong>{summary.rateLimited}</strong></article>
           <article className="security-summary-card"><span>Sondagens HTTP</span><strong>{summary.httpProbes}</strong></article>
@@ -144,7 +200,7 @@ function SecurityMonitoring() {
             <div>
               <h2 id="security-events-title">Eventos recentes</h2>
               <p>
-                Atualiza a cada minuto. Até 100 eventos; retenção máxima de 30 dias.
+                Atualização automática a cada 30 segundos. Exibindo {data.events.length} de {summary.total} eventos; retenção máxima de 30 dias.
                 {lastUpdated && ` Atualizado às ${new Intl.DateTimeFormat("pt-BR", {
                   hour: "2-digit",
                   minute: "2-digit",

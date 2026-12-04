@@ -31,6 +31,20 @@ app.use((req, _res, next) => {
   next();
 });
 
+app.use((req, res, next) => {
+  res.once("finish", () => {
+    if (res.statusCode >= 500) {
+      void recordEvent({
+        req,
+        eventType: "http_server_error",
+        severity: "high",
+        source: "http",
+      });
+    }
+  });
+  next();
+});
+
 const defaultOrigins = process.env.NODE_ENV === "production"
   ? ""
   : "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173";

@@ -58,6 +58,30 @@ test("security events persist only allowlisted metadata and keyed client-IP hash
   }
 });
 
+test("server error signals are stored without retaining raw request paths", async () => {
+  const originals = { create: SecurityEvent.create, destroy: SecurityEvent.destroy };
+  const inserted = [];
+  SecurityEvent.create = async (event) => { inserted.push(event); };
+  SecurityEvent.destroy = async () => 0;
+  try {
+    await service.recordEvent({
+      req: { ip: "203.0.113.20", method: "POST", path: "/private/customer-data" },
+      eventType: "http_server_error",
+      severity: "high",
+      source: "http",
+    });
+
+    assert.equal(inserted.length, 1);
+    assert.equal(inserted[0].eventType, "http_server_error");
+    assert.equal(inserted[0].severity, "high");
+    assert.equal("path" in inserted[0], false);
+    assert.equal(JSON.stringify(inserted[0]).includes("/private/customer-data"), false);
+  } finally {
+    SecurityEvent.create = originals.create;
+    SecurityEvent.destroy = originals.destroy;
+  }
+});
+
 test("event reads aggregate counts and exclude the correlation hash", async () => {
   const originals = { findAll: SecurityEvent.findAll, destroy: SecurityEvent.destroy };
   let call = 0;
@@ -88,6 +112,26 @@ test("event reads aggregate counts and exclude the correlation hash", async () =
     assert.equal(result.summary.rateLimited, 3);
     assert.equal(result.summary.highSeverity, 3);
     assert.equal("clientIpHash" in result.events[0], false);
+  } finally {
+    SecurityEvent.findAll = originals.findAll;
+    SecurityEvent.destroy = originals.destroy;
+  }
+});
+
+test("event summaries include server errors observed by the Express API", async () => {
+  const originals = { findAll: SecurityEvent.findAll, destroy: SecurityEvent.destroy };
+  let call = 0;
+  SecurityEvent.destroy = async () => 0;
+  SecurityEvent.findAll = async () => {
+    call += 1;
+    if (call === 1) return [];
+    if (call === 2) return [{ eventType: "http_server_error", count: "2" }];
+    return [{ severity: "high", count: "2" }];
+  };
+  try {
+    const result = await service.getEvents({ windowHours: 24, eventType: "" });
+    assert.equal(result.summary.serverErrors, 2);
+    assert.equal(result.summary.highSeverity, 2);
   } finally {
     SecurityEvent.findAll = originals.findAll;
     SecurityEvent.destroy = originals.destroy;

@@ -3,7 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const adminService = require("../services/Admin.service");
-const { editUser } = require("./Admin.controller");
+const securityEventService = require("../services/SecurityEvent.service");
+const { editUser, listSecurityEvents } = require("./Admin.controller");
 const router = require("../routes/admin.routes");
 
 const makeResponse = () => ({
@@ -17,6 +18,24 @@ const makeResponse = () => ({
     this.body = body;
     return this;
   },
+});
+
+test("security monitoring reports operational status only after reading persisted events", async () => {
+  const originalGetEvents = securityEventService.getEvents;
+  securityEventService.getEvents = async (filters) => {
+    assert.deepEqual(filters, { windowHours: 24, eventType: "" });
+    return { summary: { total: 0 }, events: [] };
+  };
+  try {
+    const response = makeResponse();
+    await listSecurityEvents({ query: { window: "24h" } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.monitoringStatus.status, "operational");
+    assert.ok(Number.isFinite(Date.parse(response.body.monitoringStatus.checkedAt)));
+    assert.deepEqual(response.body.events, []);
+  } finally {
+    securityEventService.getEvents = originalGetEvents;
+  }
 });
 
 test("admin edit controller forwards only the explicit profile and role allowlist", async () => {
