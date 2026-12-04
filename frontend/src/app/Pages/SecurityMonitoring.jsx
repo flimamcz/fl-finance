@@ -24,6 +24,7 @@ const typeLabels = {
   session_verification_failure: "Verificação de sessão recusada",
   authorization_denied: "Acesso negado",
   rate_limit_block: "Bloqueio por limite de tentativas",
+  directory_scan_detected: "Enumeração de diretórios detectada",
   http_server_error: "Erro interno do servidor (5xx)",
   http_probe: "Sondagem HTTP suspeita",
   route_not_found: "Rota inexistente requisitada",
@@ -38,6 +39,7 @@ const signatureLabels = {
   database_admin_tool: "Ferramenta de administração de banco",
   server_diagnostic: "Endpoint de diagnóstico",
   path_traversal: "Padrão de path traversal",
+  directory_enumeration: "Varredura de caminhos inexistentes",
   unmatched_route: "Rota não encontrada",
 };
 
@@ -67,6 +69,7 @@ function SecurityMonitoring() {
       failures: 0,
       denied: 0,
       rateLimited: 0,
+      directoryScans: 0,
       serverErrors: 0,
       httpProbes: 0,
       unexpectedMethods: 0,
@@ -145,7 +148,7 @@ function SecurityMonitoring() {
           <div>
             <span className="admin-eyebrow"><FiShield aria-hidden="true" /> SEGURANÇA DO SISTEMA</span>
             <h1>Monitoramento de segurança</h1>
-            <p>Eventos HTTP, tentativas de acesso e controles de autenticação observados pela aplicação.</p>
+            <p>Eventos HTTP, tentativas de acesso, enumeração de diretórios e controles de autenticação observados pela aplicação.</p>
             <div className={`security-status ${isOperational ? "is-operational" : "is-unavailable"}`} role="status">
               {isOperational ? <FiCheckCircle aria-hidden="true" /> : <FiXCircle aria-hidden="true" />}
               <span>
@@ -180,7 +183,7 @@ function SecurityMonitoring() {
 
         <aside className="security-notice" role="note">
           <FiAlertTriangle aria-hidden="true" />
-          <p>Estes registros são indicadores para análise, não prova de comprometimento. Um evento isolado pode ter explicações legítimas.</p>
+          <p>12 caminhos inexistentes distintos da mesma origem em 60 segundos geram um alerta de varredura. Os caminhos e IPs não são exibidos nem armazenados em claro; estes sinais são indicadores para análise, não prova de comprometimento.</p>
         </aside>
 
         <section className="security-summary" aria-label="Resumo de eventos">
@@ -189,6 +192,7 @@ function SecurityMonitoring() {
           <article className="security-summary-card is-high"><span>Erros do servidor (5xx)</span><strong>{summary.serverErrors}</strong></article>
           <article className="security-summary-card"><span>Acessos negados</span><strong>{summary.denied}</strong></article>
           <article className="security-summary-card"><span>Limites acionados</span><strong>{summary.rateLimited}</strong></article>
+          <article className="security-summary-card is-high"><span>Varreduras de diretórios</span><strong>{summary.directoryScans}</strong></article>
           <article className="security-summary-card"><span>Sondagens HTTP</span><strong>{summary.httpProbes}</strong></article>
           <article className="security-summary-card"><span>Origens rejeitadas</span><strong>{summary.rejectedOrigins}</strong></article>
           <article className="security-summary-card"><span>Métodos inesperados</span><strong>{summary.unexpectedMethods}</strong></article>

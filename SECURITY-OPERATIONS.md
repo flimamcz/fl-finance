@@ -67,6 +67,24 @@ buckets are pruned opportunistically. A database/storage error fails closed
 with HTTP 503; apply the shared-rate-limit migration before starting the API.
 Login failures use the same response for unknown, invalid, and blocked accounts.
 
+## Directory scan monitoring
+
+The Vercel frontend forwards unknown URL paths to the Render API so requests
+for common directory-enumeration targets (for example, dirsearch wordlists)
+can be observed. Known application routes continue to serve the SPA, while
+missing `/assets/*` files do not fall through to the app shell.
+
+The API records a keyed HMAC of each distinct missing path, never its raw path.
+Twelve distinct missing paths from the same keyed client address within 60
+seconds create a high-severity `directory_scan_detected` event. Repeated paths
+and repeated alerts are deduplicated; the security event retention period is
+30 days. Apply the security-event migrations before starting the API.
+
+This is detection and alerting, not an automatic IP block or a replacement for
+the Vercel/Render firewall. Client attribution depends on Express trusting only
+the actual hosting proxy chain; configure `TRUST_PROXY` for the deployed
+topology and never trust arbitrary client-supplied forwarding headers.
+
 ## Spreadsheet export
 
 The frontend uses SheetJS `xlsx` 0.18.5 in `ExportModal.jsx` to generate XLSX

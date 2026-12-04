@@ -14,6 +14,7 @@ const EVENT_TYPES = new Set([
   "session_verification_failure",
   "authorization_denied",
   "rate_limit_block",
+  "directory_scan_detected",
   "http_server_error",
   "http_probe",
   "route_not_found",
@@ -29,6 +30,7 @@ const PATH_SIGNATURES = new Set([
   "database_admin_tool",
   "server_diagnostic",
   "path_traversal",
+  "directory_enumeration",
   "unmatched_route",
 ]);
 const ALLOWED_HTTP_METHODS = new Set([
@@ -42,6 +44,8 @@ const ALLOWED_HTTP_METHODS = new Set([
 ]);
 const unusualRequestKeys = new Map();
 const UNUSUAL_REQUEST_WINDOW_MS = 5 * 60 * 1000;
+const DIRECTORY_SCAN_WINDOW_MS = 60 * 1000;
+const DIRECTORY_SCAN_THRESHOLD = 12;
 let lastPrunedAt = 0;
 
 const hashClientIp = (ip) => {
@@ -49,6 +53,15 @@ const hashClientIp = (ip) => {
   const secret = process.env.SECURITY_EVENT_HASH_SECRET || process.env.JWT_SECRET;
   if (!secret) return null;
   return crypto.createHmac("sha256", secret).update(ip).digest("hex");
+};
+
+const hashRequestPath = (requestPath) => {
+  if (typeof requestPath !== "string" || !requestPath) return null;
+  const secret = process.env.SECURITY_EVENT_HASH_SECRET || process.env.JWT_SECRET;
+  if (!secret) return null;
+  return crypto.createHmac("sha256", secret)
+    .update(`request-path:${requestPath.toLowerCase()}`)
+    .digest("hex");
 };
 
 const getPort = (port) => (
@@ -84,12 +97,32 @@ const inspectRequest = (req) => {
   return null;
 };
 
-const shouldRecordUnusualRequest = ({ eventType, source, clientIpHash, pathSignature, requestMethod }) => {
-  if (!["http_probe", "route_not_found", "unexpected_http_method", "origin_rejected"].includes(eventType)) {
+const shouldRecordUnusualRequest = ({
+  eventType,
+  source,
+  clientIpHash,
+  requestPathHash,
+  pathSignature,
+  requestMethod,
+}) => {
+  if (![
+    "http_probe",
+    "route_not_found",
+    "directory_scan_detected",
+    "unexpected_http_method",
+    "origin_rejected",
+  ].includes(eventType)) {
     return true;
   }
   const now = Date.now();
-  const key = [eventType, source, clientIpHash || "unknown", pathSignature || "", requestMethod || ""].join(":");
+  const key = [
+    eventType,
+    source,
+    clientIpHash || "unknown",
+    requestPathHash || "",
+    pathSignature || "",
+    requestMethod || "",
+  ].join(":");
   const previousAt = unusualRequestKeys.get(key);
   if (previousAt && now - previousAt < UNUSUAL_REQUEST_WINDOW_MS) return false;
   if (unusualRequestKeys.size >= 10000) {
@@ -116,6 +149,9 @@ const recordEvent = async ({ req, eventType, severity, source, pathSignature }) 
     if (!EVENT_TYPES.has(eventType) || !SEVERITIES.has(severity) || !SOURCES.has(source)) return;
     if (pathSignature && !PATH_SIGNATURES.has(pathSignature)) return;
     const clientIpHash = hashClientIp(req?.ip || req?.socket?.remoteAddress);
+    const requestPathHash = eventType === "route_not_found"
+      ? hashRequestPath(req?.path)
+      : null;
     const requestMethod = typeof req?.method === "string"
       ? req.method.toUpperCase().slice(0, 10)
       : null;
@@ -123,6 +159,7 @@ const recordEvent = async ({ req, eventType, severity, source, pathSignature }) 
       eventType,
       source,
       clientIpHash,
+      requestPathHash,
       pathSignature,
       requestMethod,
     })) return;
@@ -133,12 +170,37 @@ const recordEvent = async ({ req, eventType, severity, source, pathSignature }) 
       source,
       requestMethod,
       pathSignature: pathSignature || null,
+      requestPathHash,
       localPort: getPort(req?.socket?.localPort),
       remotePort: getPort(req?.socket?.remotePort),
       // Express req.ip follows the application's trust-proxy setting; never read X-Forwarded-For directly.
       clientIpHash,
       createdAt: new Date(),
     });
+
+    if (eventType === "route_not_found" && clientIpHash && requestPathHash) {
+      const recentPathCount = await SecurityEvent.count({
+        where: {
+          eventType: "route_not_found",
+          clientIpHash,
+          requestPathHash: { [Op.ne]: null },
+          createdAt: { [Op.gte]: new Date(Date.now() - DIRECTORY_SCAN_WINDOW_MS) },
+        },
+        distinct: true,
+        col: "request_path_hash",
+      });
+
+      if (recentPathCount >= DIRECTORY_SCAN_THRESHOLD) {
+        await recordEvent({
+          req,
+          eventType: "directory_scan_detected",
+          severity: "high",
+          source: "http",
+          pathSignature: "directory_enumeration",
+        });
+      }
+    }
+
     await pruneExpired();
   } catch (error) {
     // Monitoring must not interrupt authentication or an API request.
@@ -196,6 +258,7 @@ const getEvents = async ({ windowHours, eventType }) => {
       failures: (byType.password_login_failure || 0) + (byType.google_login_failure || 0),
       denied: byType.authorization_denied || 0,
       rateLimited: byType.rate_limit_block || 0,
+      directoryScans: byType.directory_scan_detected || 0,
       serverErrors: byType.http_server_error || 0,
       httpProbes: byType.http_probe || 0,
       unmatchedRoutes: byType.route_not_found || 0,
@@ -216,6 +279,7 @@ module.exports = {
   getEvents,
   getPathSignature,
   hashClientIp,
+  hashRequestPath,
   inspectRequest,
   pruneExpired,
   recordEvent,

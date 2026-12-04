@@ -36,6 +36,7 @@ test("security events persist only allowlisted metadata and keyed client-IP hash
       "pathSignature",
       "remotePort",
       "requestMethod",
+      "requestPathHash",
       "severity",
       "source",
     ]);
@@ -82,6 +83,57 @@ test("server error signals are stored without retaining raw request paths", asyn
   }
 });
 
+test("directory scan detection triggers after distinct missing paths and stores only keyed hashes", async () => {
+  const originals = {
+    create: SecurityEvent.create,
+    count: SecurityEvent.count,
+    destroy: SecurityEvent.destroy,
+  };
+  const inserted = [];
+  let distinctPaths = 0;
+  SecurityEvent.create = async (event) => { inserted.push(event); };
+  SecurityEvent.count = async (options) => {
+    assert.deepEqual(options.where.eventType, "route_not_found");
+    assert.equal(options.where.clientIpHash, service.hashClientIp("203.0.113.31"));
+    assert.equal(options.distinct, true);
+    distinctPaths += 1;
+    return distinctPaths;
+  };
+  SecurityEvent.destroy = async () => 0;
+  const oldSecret = process.env.SECURITY_EVENT_HASH_SECRET;
+  process.env.SECURITY_EVENT_HASH_SECRET = "test-directory-scan-secret";
+  try {
+    for (let index = 0; index < 12; index += 1) {
+      await service.recordEvent({
+        req: {
+          ip: "203.0.113.31",
+          method: "GET",
+          path: `/wp-content/plugins/probe-${index}`,
+        },
+        eventType: "route_not_found",
+        severity: "info",
+        source: "http",
+        pathSignature: "unmatched_route",
+      });
+    }
+
+    const notFoundEvents = inserted.filter(({ eventType }) => eventType === "route_not_found");
+    const alerts = inserted.filter(({ eventType }) => eventType === "directory_scan_detected");
+    assert.equal(notFoundEvents.length, 12);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].severity, "high");
+    assert.equal(alerts[0].pathSignature, "directory_enumeration");
+    assert.equal(notFoundEvents.every(({ requestPathHash }) => /^[a-f0-9]{64}$/.test(requestPathHash)), true);
+    assert.equal(JSON.stringify(inserted).includes("/wp-content/plugins"), false);
+  } finally {
+    SecurityEvent.create = originals.create;
+    SecurityEvent.count = originals.count;
+    SecurityEvent.destroy = originals.destroy;
+    if (oldSecret === undefined) delete process.env.SECURITY_EVENT_HASH_SECRET;
+    else process.env.SECURITY_EVENT_HASH_SECRET = oldSecret;
+  }
+});
+
 test("event reads aggregate counts and exclude the correlation hash", async () => {
   const originals = { findAll: SecurityEvent.findAll, destroy: SecurityEvent.destroy };
   let call = 0;
@@ -125,12 +177,16 @@ test("event summaries include server errors observed by the Express API", async 
   SecurityEvent.findAll = async () => {
     call += 1;
     if (call === 1) return [];
-    if (call === 2) return [{ eventType: "http_server_error", count: "2" }];
+    if (call === 2) return [
+      { eventType: "http_server_error", count: "2" },
+      { eventType: "directory_scan_detected", count: "1" },
+    ];
     return [{ severity: "high", count: "2" }];
   };
   try {
     const result = await service.getEvents({ windowHours: 24, eventType: "" });
     assert.equal(result.summary.serverErrors, 2);
+    assert.equal(result.summary.directoryScans, 1);
     assert.equal(result.summary.highSeverity, 2);
   } finally {
     SecurityEvent.findAll = originals.findAll;

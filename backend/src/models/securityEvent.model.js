@@ -31,6 +31,11 @@ module.exports = (sequelize, DataTypes) => sequelize.define(
       type: DataTypes.STRING(48),
       allowNull: true,
     },
+    requestPathHash: {
+      field: "request_path_hash",
+      type: DataTypes.STRING(64),
+      allowNull: true,
+    },
     localPort: {
       field: "local_port",
       type: DataTypes.INTEGER,

@@ -6,6 +6,10 @@
       "destination": "https://fl-finance.onrender.com/:path*"
     },
     {
+      "source": "/:path((?!$|assets/|api/|login$|login/$|register$|register/$|forgot-password$|forgot-password/$|first-admin$|first-admin/$|home$|home/$|profile$|profile/$|debts$|debts/$|revenues$|revenues/$|expenses$|expenses/$|transactions$|transactions/$|import-transactions$|import-transactions/$|investments$|investments/$|admin$|admin/$|admin/security$|admin/security/$).*)",
+      "destination": "https://fl-finance.onrender.com/:path*"
+    },
+    {
       "source": "/:path((?!assets/).*)",
       "destination": "/index.html"
     }
