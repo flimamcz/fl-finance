@@ -41,6 +41,27 @@ test("transaction controller validates pagination before querying", async () => 
     }, invalidCursorResponse);
     assert.equal(invalidCursorResponse.statusCode, 400);
     assert.equal(called, false);
+
+    const invalidTypeResponse = createResponse();
+    await searchTrasctions({
+      user: { id: 7 },
+      query: { limit: "20", typeId: "4" },
+    }, invalidTypeResponse);
+    assert.equal(invalidTypeResponse.statusCode, 400);
+
+    const invalidStatusResponse = createResponse();
+    await searchTrasctions({
+      user: { id: 7 },
+      query: { limit: "20", status: "archived" },
+    }, invalidStatusResponse);
+    assert.equal(invalidStatusResponse.statusCode, 400);
+
+    const tooLongSearchResponse = createResponse();
+    await searchTrasctions({
+      user: { id: 7 },
+      query: { limit: "20", search: "a".repeat(101) },
+    }, tooLongSearchResponse);
+    assert.equal(tooLongSearchResponse.statusCode, 400);
   } finally {
     transactionService.searchTransactions = originalSearch;
   }
@@ -64,10 +85,14 @@ test("transaction controller returns paginated results and preserves the legacy 
     const paginatedResponse = createResponse();
     await searchTrasctions({
       user: { id: 7 },
-      query: { limit: "1" },
+      query: { limit: "1", typeId: "2", status: "pending", search: "conta" },
     }, paginatedResponse);
     assert.equal(paginatedResponse.statusCode, 200);
-    assert.deepEqual(calls[0], [7, { limit: 1, cursor: null }]);
+    assert.deepEqual(calls[0], [7, {
+      limit: 1,
+      cursor: null,
+      filters: { typeId: 2, status: false, search: "conta" },
+    }]);
     assert.deepEqual(paginatedResponse.body.data, [{ id: 1, category: null }]);
     assert.deepEqual(paginatedResponse.body.pagination, {
       limit: 1,

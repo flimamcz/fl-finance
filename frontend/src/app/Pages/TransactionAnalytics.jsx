@@ -30,11 +30,9 @@ import {
   getInvestmentAmount,
   getTransactionTypeId,
 } from "../utils/transactionAccounting";
+import { API_BASE_URL } from "../Services/request";
+import { apiFetch } from "../Services/apiFetch";
 import "../Styles/TransactionAnalytics.css";
-
-const getMonthKey = (value) => {
-  return getDateKey(value).slice(0, 7);
-};
 
 const getDateKey = (value) => {
   const match = String(value ?? "").match(/^(\d{4}-\d{2}-\d{2})/);
@@ -207,14 +205,22 @@ function TransactionAnalytics() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [tablePage, setTablePage] = useState(1);
   const [tablePageSize, setTablePageSize] = useState(8);
+  const [pageCursors, setPageCursors] = useState([null]);
+  const [tableRows, setTableRows] = useState([]);
+  const [tableHasMore, setTableHasMore] = useState(false);
+  const [tableNextCursor, setTableNextCursor] = useState(null);
+  const [tableLoading, setTableLoading] = useState(false);
+  const [tableError, setTableError] = useState("");
+  const [tableRefreshKey, setTableRefreshKey] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
   const refreshInFlight = useRef(false);
 
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async (refreshTable = true) => {
     if (refreshInFlight.current) return;
     refreshInFlight.current = true;
     setIsRefreshing(true);
@@ -222,6 +228,7 @@ function TransactionAnalytics() {
     try {
       await refreshTransactions();
       setLastUpdated(new Date());
+      if (refreshTable) setTableRefreshKey((key) => key + 1);
     } catch {
       setRefreshError("Não foi possível atualizar. Exibindo os últimos dados carregados.");
     } finally {
@@ -232,10 +239,10 @@ function TransactionAnalytics() {
 
   useEffect(() => {
     const refreshWhenVisible = () => {
-      if (!document.hidden) refreshData();
+      if (!document.hidden) refreshData(true);
     };
 
-    refreshData();
+    refreshData(false);
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
@@ -243,6 +250,66 @@ function TransactionAnalytics() {
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, [refreshData]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+
+  const currentPageCursor = pageCursors[tablePage - 1] || null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const loadTransactionPage = async () => {
+      setTableLoading(true);
+      setTableError("");
+
+      try {
+        const query = new URLSearchParams({
+          limit: String(tablePageSize),
+          typeId: typeFilter,
+          status: statusFilter,
+        });
+        if (debouncedSearch) query.set("search", debouncedSearch);
+        if (currentPageCursor) query.set("cursor", currentPageCursor);
+
+        const response = await apiFetch(`${API_BASE_URL}/transactions?${query}`, {
+          signal: controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok || result.error) {
+          throw new Error(result.message || "Não foi possível carregar as transações.");
+        }
+        if (!Array.isArray(result.data) || !result.pagination) {
+          throw new Error("Resposta de paginação inválida do servidor.");
+        }
+
+        setTableRows(result.data);
+        setTableHasMore(Boolean(result.pagination.hasMore));
+        setTableNextCursor(result.pagination.nextCursor || null);
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        console.error("Transaction page load failed:", error.name);
+        setTableError(error.message || "Não foi possível carregar as transações.");
+        setTableRows([]);
+        setTableHasMore(false);
+        setTableNextCursor(null);
+      } finally {
+        if (!controller.signal.aborted) setTableLoading(false);
+      }
+    };
+
+    loadTransactionPage();
+    return () => controller.abort();
+  }, [
+    currentPageCursor,
+    debouncedSearch,
+    statusFilter,
+    tablePage,
+    tablePageSize,
+    tableRefreshKey,
+    typeFilter,
+  ]);
 
   const monthKeys = useMemo(() => getMonthKeys(monthsToShow), [monthsToShow]);
   const currentMonthKey = monthKeys[monthKeys.length - 1];
@@ -411,25 +478,23 @@ function TransactionAnalytics() {
 
   const showForecast = isMonthPeriod && forecast.available;
 
-  const filteredTransactions = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("pt-BR");
-    return transactions
-      .filter((transaction) => typeFilter === "all" || Number(transaction.typeId) === Number(typeFilter))
-      .filter((transaction) => statusFilter === "all" || transaction.status === (statusFilter === "confirmed"))
-      .filter((transaction) => !query || String(transaction.description ?? "").toLocaleLowerCase("pt-BR").includes(query))
-      .sort((first, second) => getMonthKey(second.date).localeCompare(getMonthKey(first.date)) || String(second.date).localeCompare(String(first.date)));
-  }, [transactions, typeFilter, statusFilter, search]);
-
-  useEffect(() => {
+  const resetTablePage = () => {
     setTablePage(1);
-  }, [typeFilter, statusFilter, search, tablePageSize]);
+    setPageCursors([null]);
+  };
 
-  const tablePageCount = Math.max(1, Math.ceil(filteredTransactions.length / tablePageSize));
-  const visibleTablePage = Math.min(tablePage, tablePageCount);
-  const recentTransactions = useMemo(() => {
-    const firstItem = (visibleTablePage - 1) * tablePageSize;
-    return filteredTransactions.slice(firstItem, firstItem + tablePageSize);
-  }, [filteredTransactions, visibleTablePage, tablePageSize]);
+  const goToNextTablePage = () => {
+    if (!tableHasMore || !tableNextCursor) return;
+    setPageCursors((cursors) => [...cursors.slice(0, tablePage), tableNextCursor]);
+    setTablePage((page) => page + 1);
+  };
+
+  const goToPreviousTablePage = () => {
+    if (tablePage <= 1) return;
+    setTablePage((page) => page - 1);
+  };
+
+  const refreshTablePage = () => setTableRefreshKey((key) => key + 1);
   const currentTrends = [
     { key: "income", label: "Receitas confirmadas", current: currentPeriodTotals.income, previous: previousPeriodTotals.income, icon: FiTrendingUp, tone: "income" },
     { key: "expense", label: "Despesas pagas", current: currentPeriodTotals.expense, previous: previousPeriodTotals.expense, icon: FiTrendingDown, tone: "expense" },
@@ -583,33 +648,61 @@ function TransactionAnalytics() {
           <div className="analytics-panel-heading history-heading">
             <div>
               <h2>Lançamentos</h2>
-              <p>{filteredTransactions.length} resultados encontrados</p>
+              <p>{tableLoading ? "Carregando transações..." : `${tableRows.length} nesta página`}</p>
             </div>
             <Link to="/home#transactions" className="analytics-all-link">Lista completa <FiArrowRight aria-hidden="true" /></Link>
           </div>
           <div className="analytics-filters">
             <label className="analytics-search">
               <span className="visually-hidden">Buscar descrição</span>
-              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar transação" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  resetTablePage();
+                }}
+                placeholder="Buscar transação"
+              />
             </label>
-            <select aria-label="Filtrar por tipo" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+            <select
+              aria-label="Filtrar por tipo"
+              value={typeFilter}
+              onChange={(event) => {
+                setTypeFilter(event.target.value);
+                resetTablePage();
+              }}
+            >
               <option value="all">Todos os tipos</option>
               <option value="1">Receitas</option>
               <option value="2">Despesas</option>
               <option value="3">Investimentos</option>
             </select>
-            <select aria-label="Filtrar por status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <select
+              aria-label="Filtrar por status"
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                resetTablePage();
+              }}
+            >
               <option value="all">Todos os status</option>
               <option value="confirmed">Confirmadas</option>
               <option value="pending">Pendentes</option>
             </select>
           </div>
-          {recentTransactions.length ? (
-            <div className="analytics-table-wrap">
+          {tableError && (
+            <div className="analytics-empty-state" role="alert">
+              <p>{tableError}</p>
+              <button type="button" className="analytics-refresh-button" onClick={refreshTablePage}>Tentar novamente</button>
+            </div>
+          )}
+          {tableRows.length ? (
+            <div aria-busy={tableLoading} className="analytics-table-wrap">
               <table className="analytics-table">
                 <thead><tr><th scope="col">Descrição</th><th scope="col">Data</th><th scope="col">Tipo</th><th scope="col">Status</th><th scope="col">Valor</th></tr></thead>
                 <tbody>
-                  {recentTransactions.map((transaction) => (
+                  {tableRows.map((transaction) => (
                     <tr key={transaction.id}>
                       <td>{transaction.description || "Sem descrição"}</td>
                       <td>{formatDate(transaction.date)}</td>
@@ -621,28 +714,39 @@ function TransactionAnalytics() {
                 </tbody>
               </table>
             </div>
-          ) : (
+          ) : tableLoading ? (
+            <div aria-live="polite" className="analytics-empty-state">Carregando transações...</div>
+          ) : tableError ? null : (
             <div className="analytics-empty-state">Nenhuma transação corresponde aos filtros.</div>
           )}
-          {filteredTransactions.length > 0 && (
+          {(tableRows.length > 0 || tableLoading || tablePage > 1) && (
             <nav className="analytics-pagination" aria-label="Paginação das transações">
               <span aria-live="polite">
-                Exibindo {(visibleTablePage - 1) * tablePageSize + 1}–{Math.min(visibleTablePage * tablePageSize, filteredTransactions.length)} de {filteredTransactions.length}
+                Página {tablePage} · {tableRows.length > 0
+                  ? `exibindo ${(tablePage - 1) * tablePageSize + 1}–${(tablePage - 1) * tablePageSize + tableRows.length}${tableHasMore ? "+" : ""}`
+                  : "carregando"}
               </span>
               <div className="analytics-pagination-controls">
                 <label className="analytics-page-size">
                   <span>Por página</span>
-                  <select value={tablePageSize} onChange={(event) => setTablePageSize(Number(event.target.value))} aria-label="Transações por página">
+                  <select
+                    value={tablePageSize}
+                    onChange={(event) => {
+                      setTablePageSize(Number(event.target.value));
+                      resetTablePage();
+                    }}
+                    aria-label="Transações por página"
+                  >
                     <option value={8}>8</option>
                     <option value={16}>16</option>
                     <option value={32}>32</option>
                   </select>
                 </label>
-                <button type="button" onClick={() => setTablePage(visibleTablePage - 1)} disabled={visibleTablePage <= 1} aria-label="Página anterior">
+                <button type="button" onClick={goToPreviousTablePage} disabled={tablePage <= 1 || tableLoading} aria-label="Página anterior">
                   <FiChevronLeft aria-hidden="true" />
                 </button>
-                <span className="analytics-page-number">{visibleTablePage} / {tablePageCount}</span>
-                <button type="button" onClick={() => setTablePage(visibleTablePage + 1)} disabled={visibleTablePage >= tablePageCount} aria-label="Próxima página">
+                <span className="analytics-page-number">{tablePage}</span>
+                <button type="button" onClick={goToNextTablePage} disabled={!tableHasMore || tableLoading} aria-label="Próxima página">
                   <FiChevronRight aria-hidden="true" />
                 </button>
               </div>

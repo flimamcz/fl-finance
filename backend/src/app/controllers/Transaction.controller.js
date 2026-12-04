@@ -37,7 +37,38 @@ const searchTrasctions = async (req, res) => {
           return res.status(400).json({ error: true, message: "Cursor de transações inválido." });
         }
       }
-      pagination = { limit, cursor };
+
+      let typeId = null;
+      if (req.query.typeId !== undefined && req.query.typeId !== "all") {
+        typeId = Number(req.query.typeId);
+        if (!Number.isInteger(typeId) || typeId < 1 || typeId > 3) {
+          return res.status(400).json({ error: true, message: "Tipo de transação inválido." });
+        }
+      }
+
+      let status;
+      if (req.query.status !== undefined && req.query.status !== "all") {
+        if (!["confirmed", "pending"].includes(req.query.status)) {
+          return res.status(400).json({ error: true, message: "Status de transação inválido." });
+        }
+        status = req.query.status === "confirmed";
+      }
+
+      const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+      if (search.length > 100) {
+        return res.status(400).json({ error: true, message: "A busca deve ter até 100 caracteres." });
+      }
+
+      const filters = {
+        ...(typeId ? { typeId } : {}),
+        ...(status !== undefined ? { status } : {}),
+        ...(search ? { search } : {}),
+      };
+      pagination = {
+        limit,
+        cursor,
+        ...(Object.keys(filters).length > 0 ? { filters } : {}),
+      };
     }
 
     const { error, message, pagination: pageInfo } =

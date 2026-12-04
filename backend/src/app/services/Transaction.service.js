@@ -79,13 +79,21 @@ const findMatchingDebtInstallment = (transaction, debts) => {
 
 const searchTransactions = async (userId = null, pagination = null) => {
   const whereClause = {};
+  const filters = pagination?.filters || {};
   
   if (userId) {
     whereClause.user_id = Number(userId);
   }
 
+  if (filters.typeId) whereClause.typeId = filters.typeId;
+  if (filters.status !== undefined) whereClause.status = filters.status;
+  if (filters.search) {
+    const escapedSearch = filters.search.replace(/[\\%_]/g, "\\$&");
+    whereClause.description = { [Op.like]: `%${escapedSearch}%` };
+  }
+
   if (pagination?.cursor) {
-    whereClause[Op.and] = [{
+    whereClause[Op.and] = [...(whereClause[Op.and] || []), {
       [Op.or]: [
         { date: { [Op.lt]: pagination.cursor.date } },
         {

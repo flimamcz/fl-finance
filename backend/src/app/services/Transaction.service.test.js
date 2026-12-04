@@ -268,6 +268,42 @@ test("transaction search paginates by date and id and returns a stable next curs
   }
 });
 
+test("transaction search applies server-side type, status, and escaped description filters", async () => {
+  const originals = {
+    findTransactions: Transaction.findAll,
+    findInstallments: DebtInstallment.findAll,
+    findMovements: InvestmentMovement.findAll,
+    settleDueInstallments: debtService.settleDueInstallments,
+  };
+  let queryOptions;
+  Transaction.findAll = async (options) => {
+    queryOptions = options;
+    return [];
+  };
+  DebtInstallment.findAll = async () => [];
+  InvestmentMovement.findAll = async () => [];
+  debtService.settleDueInstallments = async () => {};
+
+  try {
+    const result = await transactionService.searchTransactions(7, {
+      limit: 16,
+      cursor: null,
+      filters: { typeId: 2, status: false, search: "mercado_50%" },
+    });
+
+    assert.equal(result.error, null);
+    assert.equal(queryOptions.where.user_id, 7);
+    assert.equal(queryOptions.where.typeId, 2);
+    assert.equal(queryOptions.where.status, false);
+    assert.equal(queryOptions.where.description[Op.like], "%mercado\\_50\\%%");
+  } finally {
+    Transaction.findAll = originals.findTransactions;
+    DebtInstallment.findAll = originals.findInstallments;
+    InvestmentMovement.findAll = originals.findMovements;
+    debtService.settleDueInstallments = originals.settleDueInstallments;
+  }
+});
+
 test("transaction cursor validation rejects malformed values", () => {
   assert.equal(transactionService.decodeTransactionCursor("invalid-cursor"), null);
   assert.equal(
