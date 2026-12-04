@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "main": "server.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "start": "npx sequelize-cli db:migrate && node server.js",
     "dev": "nodemon server.js",
