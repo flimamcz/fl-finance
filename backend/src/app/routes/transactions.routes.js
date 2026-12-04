@@ -2,6 +2,7 @@ const express = require("express");
 const { authenticate } = require("../middlewares/auth.middleware");
 const {
   searchTrasctions,
+  getFinancialSummary,
   createTrasaction,
   importTransactions,
   importBackup,
@@ -15,6 +16,7 @@ const {
 const router = express.Router();
 
 router.get("/", authenticate, searchTrasctions);
+router.get("/summary", authenticate, getFinancialSummary);
 router.post("/", authenticate, createTrasaction);
 router.post("/import", authenticate, importTransactions);
 router.post("/import-backup", authenticate, importBackup);

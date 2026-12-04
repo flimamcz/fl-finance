@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const transactionService = require("../services/Transaction.service");
-const { searchTrasctions } = require("./Transaction.controller");
+const { getFinancialSummary, searchTrasctions } = require("./Transaction.controller");
 
 const createResponse = () => ({
   statusCode: null,
@@ -16,6 +16,36 @@ const createResponse = () => ({
     this.body = body;
     return this;
   },
+});
+
+test("financial summary controller requires authentication and returns aggregate totals", async () => {
+  const originalGetFinancialSummary = transactionService.getFinancialSummary;
+  const calls = [];
+  transactionService.getFinancialSummary = async (userId) => {
+    calls.push(userId);
+    return {
+      error: null,
+      data: { income: 100, expense: 25, investment: 10, balance: 65 },
+    };
+  };
+
+  try {
+    const unauthenticatedResponse = createResponse();
+    await getFinancialSummary({ user: null }, unauthenticatedResponse);
+    assert.equal(unauthenticatedResponse.statusCode, 401);
+    assert.equal(calls.length, 0);
+
+    const response = createResponse();
+    await getFinancialSummary({ user: { id: 7 } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.body, {
+      error: false,
+      data: { income: 100, expense: 25, investment: 10, balance: 65 },
+    });
+    assert.deepEqual(calls, [7]);
+  } finally {
+    transactionService.getFinancialSummary = originalGetFinancialSummary;
+  }
 });
 
 test("transaction controller validates pagination before querying", async () => {

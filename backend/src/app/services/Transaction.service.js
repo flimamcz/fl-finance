@@ -194,6 +194,42 @@ const searchTransactions = async (userId = null, pagination = null) => {
   }
 };
 
+const getFinancialSummary = async (userId) => {
+  try {
+    await debtService.settleDueInstallments(userId);
+
+    const [income, expense, investmentLedgerTotal, investmentMovements] = await Promise.all([
+      Transaction.sum("value", { where: { user_id: Number(userId), typeId: 1 } }),
+      Transaction.sum("value", { where: { user_id: Number(userId), typeId: 2 } }),
+      Transaction.sum("value", { where: { user_id: Number(userId), typeId: 3 } }),
+      InvestmentMovement.findAll({
+        attributes: [
+          "type",
+          [Transaction.sequelize.fn("SUM", Transaction.sequelize.col("amount")), "total"],
+        ],
+        where: { user_id: Number(userId) },
+        group: ["type"],
+        raw: true,
+      }),
+    ]);
+
+    const withdrawalTotal = investmentMovements
+      .filter(({ type }) => type === "withdrawal")
+      .reduce((total, movement) => total + Number(movement.total || 0), 0);
+    const summary = {
+      income: Number(income || 0),
+      expense: Number(expense || 0),
+      investment: Number(investmentLedgerTotal || 0) - (withdrawalTotal * 2),
+    };
+    summary.balance = summary.income - summary.expense - summary.investment;
+
+    return { error: null, data: summary };
+  } catch (error) {
+    console.error("Financial summary query failed:", error.name);
+    return { error: "DATABASE_ERROR", message: "Erro ao calcular o resumo financeiro" };
+  }
+};
+
 const createTransaction = async (dataTransaction) => {
   try {
     // ✅ CORREÇÃO: Converte userId para user_id se necessário
@@ -525,6 +561,7 @@ const getAllCategories = async () => {
 
 module.exports = {
   searchTransactions,
+  getFinancialSummary,
   MAX_TRANSACTION_PAGE_SIZE,
   decodeTransactionCursor,
   createTransaction,

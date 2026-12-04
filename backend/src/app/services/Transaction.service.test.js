@@ -7,6 +7,53 @@ const { Debt, DebtInstallment, InvestmentMovement, Transaction } = require("../.
 const transactionService = require("./Transaction.service");
 const debtService = require("./Debt.service");
 
+test("financial summary aggregates the authenticated user's ledger and signed investment movements", async () => {
+  const originals = {
+    sum: Transaction.sum,
+    findInvestmentMovements: InvestmentMovement.findAll,
+    settleDueInstallments: debtService.settleDueInstallments,
+  };
+  const sumCalls = [];
+  Transaction.sum = async (field, options) => {
+    sumCalls.push({ field, options });
+    if (options.where.typeId === 1) return "1000.12";
+    if (options.where.typeId === 2) return "250.10";
+    return "600.00";
+  };
+  InvestmentMovement.findAll = async (options) => {
+    assert.deepEqual(options.where, { user_id: 7 });
+    assert.deepEqual(options.group, ["type"]);
+    return [
+      { type: "contribution", total: "350.00" },
+      { type: "withdrawal", total: "75.00" },
+    ];
+  };
+  debtService.settleDueInstallments = async (userId) => {
+    assert.equal(userId, 7);
+  };
+
+  try {
+    const result = await transactionService.getFinancialSummary(7);
+    assert.equal(result.error, null);
+    assert.deepEqual(result.data, {
+      income: 1000.12,
+      expense: 250.1,
+      investment: 450,
+      balance: 300.02,
+    });
+    assert.equal(sumCalls.length, 3);
+    assert.deepEqual(sumCalls.map(({ options }) => options.where), [
+      { user_id: 7, typeId: 1 },
+      { user_id: 7, typeId: 2 },
+      { user_id: 7, typeId: 3 },
+    ]);
+  } finally {
+    Transaction.sum = originals.sum;
+    InvestmentMovement.findAll = originals.findInvestmentMovements;
+    debtService.settleDueInstallments = originals.settleDueInstallments;
+  }
+});
+
 test("import links confirmed matching debt payments and skips already represented installments", async () => {
   const originals = {
     findDebts: Debt.findAll,

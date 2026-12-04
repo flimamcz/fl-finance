@@ -146,16 +146,47 @@ function Provider({ children }) {
         seenCursors.add(cursor);
       } while (true);
 
+      const summaryResponse = await apiFetch(`${API_BASE_URL}/transactions/summary`, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (summaryResponse.status === 401) {
+        clearAuthSession();
+        throw new Error("Sessão expirada. Faça login novamente.");
+      }
+
+      if (!summaryResponse.ok) {
+        const errorText = await summaryResponse.text();
+        throw new Error(`Erro ${summaryResponse.status}: ${errorText}`);
+      }
+
+      const summaryResult = await summaryResponse.json();
+      const summary = summaryResult.data;
+      if (
+        summaryResult.error !== false
+        || !summary
+        || !["income", "expense", "investment"].every(
+          (key) => Number.isFinite(Number(summary[key]))
+        )
+      ) {
+        throw new Error("Formato de resumo financeiro inválido do servidor");
+      }
+
       // Ordenar por data (mais recente primeiro)
       const sortedTransactions = [...transactionsData].sort((a, b) => {
         return new Date(b.date) - new Date(a.date);
       });
 
       setTransactions(sortedTransactions);
-      
-      // ✅ Calcular amounts com as transações recebidas
-      const calculatedAmounts = calculateAmounts(sortedTransactions);
-      setAmounts(calculatedAmounts);
+
+      setAmounts([
+        { amount: Number(summary.income).toFixed(2), type: "RECIPES" },
+        { amount: Number(summary.expense).toFixed(2), type: "EXPENSES" },
+        { amount: Number(summary.investment).toFixed(2), type: "INVESTIMENTS" },
+      ]);
       return sortedTransactions;
       
     } catch (error) {

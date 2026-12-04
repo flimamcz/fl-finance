@@ -107,6 +107,33 @@ const searchTrasctions = async (req, res) => {
   }
 };
 
+const getFinancialSummary = async (req, res) => {
+  try {
+    if (!req.user || !req.user.id) {
+      return res.status(401).json({
+        error: true,
+        message: "Usuário não autenticado",
+      });
+    }
+
+    const result = await transactionService.getFinancialSummary(req.user.id);
+    if (result.error) {
+      return res.status(500).json({
+        error: true,
+        message: result.message,
+      });
+    }
+
+    return res.status(200).json({ error: false, data: result.data });
+  } catch (error) {
+    console.error("Financial summary lookup failed:", error.name);
+    return res.status(500).json({
+      error: true,
+      message: "Erro interno no servidor",
+    });
+  }
+};
+
 const createTrasaction = async (req, res) => {
   try {
     
@@ -534,6 +561,7 @@ const validateCategory = async (req, res) => {
 
 module.exports = {
   searchTrasctions,
+  getFinancialSummary,
   createTrasaction,
   importTransactions,
   importBackup,
